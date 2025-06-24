@@ -38,18 +38,15 @@
    [4]: https://www.kernel.org/doc/Documentation/filesystems/ramfs-rootfs-initramfs.txt */
 
 #define _GNU_SOURCE
+#include "config.h"
+
 #include <errno.h>
-#include <stdio.h>
 #include <sched.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/mount.h>
-#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include "config.h"
-#include "ch_misc.h"
+#include "all.h"
 
 
 const char usage[] = "\
@@ -71,18 +68,18 @@ void fatal_(const char *file, int line, int errno_, const char *str)
    char *url = "https://github.com/hpc/charliecloud/blob/master/bin/ch-checkns.c";
    printf("error: %s: %d: %s\n", file, line, str);
    printf("errno: %d\nsee: %s\n", errno_, url);
-   exit(EXIT_MISC_ERR);
+   exit(EXIT_ERR_MISC);
 }
 
 int main(int argc, char *argv[])
 {
    unsigned long flags;
 
-   if (argc >= 2 && strcmp(argv[1], "--help") == 0) {
+   if (argc >= 2 && streq(argv[1], "--help")) {
       fprintf(stderr, usage);
       return 0;
    }
-   if (argc >= 2 && strcmp(argv[1], "--version") == 0) {
+   if (argc >= 2 && streq(argv[1], "--version")) {
       version();
       return 0;
    }

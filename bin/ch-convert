@@ -708,7 +708,7 @@ mount_points_ensure () {
 # Validate the parent or enclosing directory of $1 exists.
 parent_validate () {
     parent=$(dirname "$1")
-    [ -d "$parent" ] || "not a directory: $parent"
+    [ -d "$parent" ] || FATAL "not a directory: $parent"
 }
 
 # Exit with error if $1 exists and --no-clobber was given.

@@ -1300,27 +1300,17 @@ EOF
     [[ ${lines[-3]} = 'error: image ref syntax, char 1: /alpine:3.17' ]]
 }
 
-# Test for Lark issue #237: lark.exceptions.UnexpectedEOF if file doesn't end in newline.
-@test 'Dockerfile: Lark parsing without newline EOF' {
+# Test for Lark issue #237: lark.exceptions.UnexpectedEOF if file doesn’t end
+# in newline.
+@test 'Dockerfile: parse OK without newline at EOF' {
     scope standard
     [[ $CH_TEST_BUILDER == ch-image ]] || skip 'ch-image only'
+    df=$TMP_/eof.df
 
-    cp ../examples/Dockerfile.mpich Dockerfile.tmp
-
-    truncate -s -1 Dockerfile.tmp
-
-    run ch-image build -t tmpimg -f Dockerfile.tmp .
-
-    # Clean up tmp file
-    rm Dockerfile.tmp
-
-    # Ignore the "unauthorized" error
-    if [[ $output =~ "unauthorized" ]]; then
-        return 0
-    fi
-
-    echo "$output"
-    [[ $status -eq 0 ]]
+    cp "$CHTEST_DIR"/Dockerfile.quick "$df"
+    truncate -s -1 "$df"
+    hd "$df"
+    ch-image build -v --parse-only -f "$df" .
 }
 
 @test 'Dockerfile: ch-image modify -c: validate tree' {

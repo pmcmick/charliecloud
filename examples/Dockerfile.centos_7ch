@@ -1,8 +1,13 @@
 # ch-test-scope: full
 FROM centos:7
 
-# This image has two purposes: (1) demonstrate we can build a CentOS 7 image
-# and (2) provide a build environment for Charliecloud EPEL 7 RPMs.
+# This image has two purposes: (1) show we can build an obsolete CentOS 7
+# image and (2) provide a build environment for Charliecloud EPEL 7 RPMs.
+
+# Work around dead CentOS 7 mirrors (https://stackoverflow.com/a/78693402).
+RUN sed -Ei 's/mirrorlist/#mirrorlist/g' /etc/yum.repos.d/CentOS-*
+RUN sed -Ei 's|#baseurl=http://mirror.centos|baseurl=http://vault.centos|g' \
+             /etc/yum.repos.d/CentOS-*
 
 # Install our dependencies, ensuring we fail out if any are missing.
 RUN yum install -y epel-release \

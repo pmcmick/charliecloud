@@ -71,21 +71,22 @@ class Main_Loop(lark.Visitor):
       self.instruction_total_ct = 0
       super().__init__(*args, **kwargs)
 
-    # The tree parameter is the current node being visited and represents the root
-    # node of the current subtree. The “tree.data” attribute holds the name of the
-    # instruction such as “copy”. We append “_G” to form a class name which
-    # implements the instruction’s grammar rules. When a “lark.Visitor” visits a
-    # parse tree node, it calls the method which matches the “tree.data” attribute.
-    # Since we don’t define these methods, it falls back to “__default__” where we
-    # call on the corresponding “_G” class to handle the instruction.
+   # The tree parameter is the current node being visited and represents the
+   # root node of the current subtree. The “tree.data” attribute holds the
+   # name of the instruction such as “copy”. We append “_G” to form a class
+   # name which implements the instruction’s grammar rules. When a
+   # “lark.Visitor” visits a parse tree node, it calls the method which
+   # matches the “tree.data” attribute. Since we don’t define these methods,
+   # it falls back to “__default__” where we call on the corresponding “_G”
+   # class to handle the instruction.
    def __default__(self, tree):
       class_ = tree.data.title() + "_G"
       if (class_ in globals()):
          inst = globals()[class_](tree)
          if (self.instruction_total_ct == 0):
-            if (not (isinstance(inst, Directive_G)
-                  or isinstance(inst, From__G)
-                  or isinstance(inst, Instruction_No_Image))):
+            if (not (   isinstance(inst, Directive_G)
+                     or isinstance(inst, From__G)
+                     or isinstance(inst, Instruction_No_Image))):
                ch.FATAL("first instruction must be ARG or FROM")
          inst.init(self.inst_prev)
          # The three announce_maybe() calls are clunky but I couldn’t figure

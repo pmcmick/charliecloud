@@ -1,53 +1,82 @@
 # ch-test-scope: full
-# ch-test-arch-exclude: aarch64      # only x86-64, ppc64le supported by nVidia
+# ch-test-arch-exclude: aarch64
 
-# This Dockerfile demonstrates a multi-stage build. With a single-stage build
-# that brings along the nVidia build environment, the resulting unpacked image
-# is 2.9 GiB; with the multi-stage build, it’s 146 MiB.
+# This Dockerfile demonstrates a multi-stage build. The first stage, with the
+# nVidia build environment, is 12 GiB; the second stage, with just the sample
+# app and the libraries it needs, is 920 MiB, i.e. roughly ⅒ as large.
 #
 # See: https://docs.docker.com/develop/develop-images/multistage-build
 
 
 ## Stage 1: Install the nVidia build environment and build a sample app.
-FROM ubuntu:20.04
 
-# OS packages needed
+# Use Debian rather than Ubuntu because I like it better.
+FROM debian:bookworm-slim
+
+# OS packages to get bootstrapped.
 ARG DEBIAN_FRONTEND=noninteractive
+ARG DEBCONF_NOWARNINGS=yes
 RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-                    ca-certificates \
-                    gnupg \
-                    make \
-                    wget \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get upgrade -y \
+ && apt-get install -y ca-certificates \
+                       cmake \
+                       git \
+                       gnupg \
+                       wget
 
-# Install CUDA from nVidia.
-# See: https://developer.nvidia.com/cuda-downloads?target_os=Linux&target_arch=x86_64&target_distro=Ubuntu&target_version=2004&target_type=debnetwork
+# CUDA Toolkit. Install just what we need to build matrixMulCUBLAS below, to
+# save time. Notably, we do *not* install the driver packages; those are
+# injected later. See: https://developer.nvidia.com/cuda-downloads
 WORKDIR /usr/local/src
-ARG nvidia_pub=3bf863cc.pub
-RUN wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2004/x86_64/cuda-ubuntu2004.pin \
- && mv cuda-ubuntu2004.pin /etc/apt/preferences.d/cuda-repository-pin-600 \
- && wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2004/x86_64/$nvidia_pub \
- && apt-key add $nvidia_pub \
- && echo "deb https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2004/x86_64/ /" >> /etc/apt/sources.list \
- && apt-get update \
- && apt-get install -y --no-install-recommends cuda-toolkit-11-2 \
- && rm -rf /var/lib/apt/lists/* $nvidia_pub
+ARG NV_BASE=https://developer.download.nvidia.com/compute/cuda/repos
+ARG NV_DISTRO=debian12/x86_64
+ARG NV_REPO=$NV_BASE/$NV_DISTRO
+# note leading hyphen on this version number
+ARG CUDA_VERSION=-12-9
+RUN test -n "$NV_DISTRO"
+RUN KRV=$(  wget -qO- $NV_REPO \
+          | sed -En "s/^.*href='cuda-keyring_([0-9.-]+)_all.deb'.*\$/\1/p" \
+          | sort -Vr \
+          | head -1 ) \
+ && echo "keyring version: $KRV" \
+ && wget -nv $NV_REPO/cuda-keyring_${KRV}_all.deb \
+ && dpkg -i cuda-keyring_${KRV}_all.deb
+RUN apt-get update
+RUN apt-get -y install cuda-nvcc$CUDA_VERSION \
+                       libcublas-dev$CUDA_VERSION
 
-# Build the sample app we’ll use to test.
-WORKDIR /usr/local/cuda-11.2/samples/0_Simple/matrixMulCUBLAS
-RUN make
+# Add the CUDA executables to PATH.
+#
+# Symlinking them into a standard location instead doesn’t work because the samples below use their paths as invoked to find other CUDA stuff. 🙄
+ENV PATH=/usr/local/cuda/bin:$PATH
+
+# CUDA samples. These used to be included with the CUDA Toolkit .debs but now
+# (as of 11.6) must be downloaded from their Git repo. There are a couple
+# hundred and building all of them takes about a half hour, so just build the
+# one we test with later.
+RUN git clone --depth 1 https://github.com/NVIDIA/cuda-samples.git
+RUN cd cuda-samples \
+ && cmake -B build -S Samples/4_CUDA_Libraries/matrixMulCUBLAS \
+ && cd build \
+ && make -j$(getconf _NPROCESSORS_ONLN)
 
 
-## Stage 2: Copy the built sample app into a clean Ubuntu image.
-FROM ubuntu:20.04
+## Stage 2: Install one of the sample apps into a new image.
 
-COPY --from=0 /usr/local/cuda-11.2/samples/0_Simple/matrixMulCUBLAS /
+FROM debian:bookworm-slim
 
-# These are the two nVidia shared libraries that the sample app needs. We could
-# be smarter about finding this path. However, one thing to avoid is copying in
-# all of /usr/local/cuda-11.2/targets/x86_64-linux/lib, because that directory
-# is quite large.
-COPY --from=0 /usr/local/cuda-11.2/targets/x86_64-linux/lib/libcublas.so.11.4.1.1043 /usr/local/lib
-COPY --from=0 /usr/local/cuda-11.2/targets/x86_64-linux/lib/libcublasLt.so.11.4.1.1043 /usr/local/lib
+# App itself.
+COPY --from=0 /usr/local/src/cuda-samples/build/matrixMulCUBLAS /usr/bin
+
+# BLAS libraries linked by the app. Note that this does not include libcuda.so
+# or any of the other libraries that interface with the GPU device driver;
+# these are provided at runtime by CDI.
+#
+# NOTE: We cannot use the version-free absolute symlink /usr/local/cuda
+# because COPY interprets it as a host path. See issue #FIXME.
+COPY --from=0 /usr/local/cuda-??.?/lib64/libcudart.so.?? \
+              /usr/local/cuda-??.?/lib64/libcublas.so.?? \
+              /usr/local/cuda-??.?/lib64/libcublasLt.so.?? \
+              /usr/lib
 RUN ldconfig
+RUN ldd /usr/bin/matrixMulCUBLAS

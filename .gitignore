@@ -1,6 +1,7 @@
 # Derived files (no Autotools stuff).
 *.o
 a.out
+/bin/all.h
 /bin/ch-checkns
 /bin/ch-image
 /bin/ch-run
@@ -44,6 +45,7 @@ a.out
 /charliecloud-*/
 
 # debugging crap
+core
 /build-cache.gv
 /build-cache.pdf
 
@@ -59,7 +61,7 @@ __pycache__
 *.swp
 
 # VSCode crap.
-.vscode
+/.vscode
 
 # Autotools crap. Coordinate with autogen.sh. Note negations.
 Makefile
@@ -75,3 +77,6 @@ Makefile.in
 /config.log
 /config.status
 /configure
+
+# CI crap
+/_ci

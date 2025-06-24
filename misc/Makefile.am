@@ -1,1 +1,1 @@
-EXTRA_DIST = grep version
+EXTRA_DIST = grep loc version

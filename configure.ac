@@ -13,6 +13,14 @@
 
 AC_INIT([Charliecloud], [m4_esyscmd_s([misc/version])],
         [https://github.com/hpc/charliecloud])
+
+# I couldn’t figure out a better way to do this. The GNU people really don’t
+# like it [e.g., 1]. But, it seems nuts to me to just warn on bad options.
+#
+# [1]: https://lists.gnu.org/archive/html/autoconf/2024-09/msg00000.html
+AS_IF([test -n "$ac_unrecognized_opts"],
+      [AC_MSG_ERROR([unrecognized option(s); aborting])])
+
 AC_PREREQ([2.69])
 AC_CONFIG_SRCDIR([bin/ch-run.c])
 AC_CONFIG_AUX_DIR([build-aux])
@@ -74,107 +82,7 @@ AC_CONFIG_FILES([Makefile
                  test/Makefile])
 
 
-### Options ##################################################################
-
-# Note: Variables must match option, e.g. --disable-foo-bar => enable_foo_bar.
-# Note: --with-sphinx-build provided by AX_WITH_PROG() below.
-
-AC_ARG_ENABLE([buggy-build],
-  AS_HELP_STRING(
-    [--enable-buggy-build],
-    [omit -Werror; please see docs before use!]),
-  [AS_CASE([$enableval],
-    [yes], [use_werror=no],
-    [no],  [use_werror=yes],
-    [*],   [AC_MSG_ERROR([--enable-buggy-build: bad argument: $enableval])]
-  )],
-  [use_werror=yes])
-
-AC_ARG_ENABLE([bundled-lark],
-  AS_HELP_STRING([--disable-bundled-lark],
-                 [use system Lark (not recommended; see docs!)]),
-  [], [enable_bundled_lark=yes])
-
-AC_ARG_ENABLE([ch-image],
-  AS_HELP_STRING([--disable-ch-image],
-                 [ch-image unprivileged builder & image manager]),
-  [], [enable_ch_image=yes])
-
-AC_ARG_ENABLE([html],
-  AS_HELP_STRING([--disable-html], [HTML documentation]),
-  [], [enable_html=yes])
-
-AC_ARG_ENABLE([impolite-checks],
-  AS_HELP_STRING([--disable-impolite-checks], [potentially troublesome informational checks]),
-  [], [enable_impolite_checks=yes])
-
-AC_ARG_ENABLE([man],
-  AS_HELP_STRING([--disable-man], [man pages]),
-  [], [enable_man=yes])
-
-AC_ARG_ENABLE([syslog],
-  AS_HELP_STRING([--disable-syslog], [logging to syslog]),
-  [], [enable_syslog=yes])
-
-AC_ARG_ENABLE([test],
-  AS_HELP_STRING([--disable-test], [test suite]),
-  [], [enable_test=yes])
-
-AC_ARG_WITH([seccomp],
-  AS_HELP_STRING([--with-seccomp=(yes|no)],
-                 [support for --seccomp]))
-AS_CASE([$with_seccomp],
-  [yes],  # explicit “yes”
-    [want_seccomp=yes
-     need_seccomp=yes
-     msg_seccomp=yes],
-  [no],   # explicit “no”
-    [want_seccomp=no
-     need_seccomp=no
-     msg_seccomp=no],
-  [''],   # option not specified
-    [want_seccomp=yes
-     need_seccomp=no
-     msg_seccomp='if tested working'],
-  [*],    # anything else
-    [AC_MSG_ERROR([invalid --with-seccomp arg: $with_seccomp])])
-
-AC_ARG_WITH([libsquashfuse],
-  AS_HELP_STRING([--with-libsquashfuse=@<:@yes|no|PATH@:>@],
-                 [whether to link with libsquashfuse]))
-AS_CASE([$with_libsquashfuse],
-  [yes], # explicit “yes”
-    [want_libsquashfuse=yes
-     need_libsquashfuse=yes],
-  [no],  # explicit “no”
-    [want_libsquashfuse=no
-     need_libsquashfuse=no],
-  [''],  # option not specified
-    [want_libsquashfuse=yes
-     need_libsquashfuse=no],
-  [*],   # explicit path to libsquashfuse install
-    [want_libsquashfuse=yes
-     need_libsquashfuse=yes
-     lib_libsquashfuse=$with_libsquashfuse/lib
-     inc_libsquashfuse=$with_libsquashfuse/include])
-
-AC_ARG_WITH([python],
-  AS_HELP_STRING(
-    [--with-python=SHEBANG],
-    [Python shebang to use for scripts (default: "/usr/bin/env python3")]),
-  [PYTHON_SHEBANG="$withval"],
-  [PYTHON_SHEBANG='/usr/bin/env python3'])
-
-# Can’t deduce shebang from Gentoo “sphinx-python”; allow override. See #629.
-AC_ARG_WITH([sphinx-python],
-  AS_HELP_STRING(
-    [--with-sphinx-python=SHEBANG],
-    [Python shebang used by Sphinx (default: deduced from sphinx-build executable]]),
-    [sphinx_python="$withval"],
-    [sphinx_python=''])
-
-
-### Feature test macros ######################################################
+### Our macros ######################################################
 
 # Macro to validate executable versions. Arguments:
 #
@@ -231,88 +139,284 @@ AC_DEFUN([CH_CHECK_VERSION], [
   AS_VAR_POPDEF([prog])
 ])
 
+# Macro to validate that $1 is a directory (or a symlink to one). If not, exit
+# with error, prefixed with $2.
+AC_DEFUN([CH_REQUIRE_DIR], [
+  AC_MSG_CHECKING([whether $1 is a directory])
+  AS_IF([test -d "$1"],
+        [AC_MSG_RESULT(yes)],
+        [AC_MSG_RESULT(no)
+         AC_MSG_ERROR([$2: not a directory: $1])])
+])
+
+# If $3 is non-empty, prepend to the variable named $1: $2, then $3, then (if
+# $$1 is non-empty) a space; otherwise, do nothing. Prepend so that the user’s
+# flags, if any, are at the end and can override. For example:
+#
+#   CFLAGS=foo
+#   bar=qux
+#   CH_FLAG_ADD([CFLAGS], [-I], [$bar])
+#   -> CFLAGS='-Iqux foo'
+AC_DEFUN([CH_FLAG_ADD], [
+  flags_name=$1
+  flag=$2
+  arg=$3
+  AS_VAR_COPY([flags_old], [$flags_name])
+  AS_IF([test -n "$arg"], [
+    AS_IF([test -n "$flags_old"], [space=' '], [space=''])
+    AS_VAR_SET([$flags_name], ["$flag$arg$space$flags_old"])
+  ])
+])
+
+
+### Options ##################################################################
+
+# Note: Variables must match option, e.g. --disable-foo-bar => enable_foo_bar.
+# Note: --with-sphinx-build provided by AX_WITH_PROG() below.
+
+AC_ARG_ENABLE([buggy-build],
+  AS_HELP_STRING(
+    [--enable-buggy-build],
+    [omit -Werror; please see docs before use!]),
+  [AS_CASE([$enableval],
+    [yes], [use_werror=no],
+    [no],  [use_werror=yes],
+    [*],   [AC_MSG_ERROR([--enable-buggy-build: bad argument: $enableval])]
+  )],
+  [use_werror=yes])
+
+AC_ARG_ENABLE([bundled-lark],
+  AS_HELP_STRING([--disable-bundled-lark],
+                 [use system Lark (not recommended; see docs!)]),
+  [], [enable_bundled_lark=yes])
+
+AC_ARG_ENABLE([ch-image],
+  AS_HELP_STRING([--disable-ch-image],
+                 [ch-image unprivileged builder & image manager]),
+  [], [enable_ch_image=yes])
+
+AC_ARG_ENABLE([html],
+  AS_HELP_STRING([--disable-html], [HTML documentation]),
+  [], [enable_html=yes])
+
+AC_ARG_ENABLE([impolite-checks],
+  AS_HELP_STRING([--disable-impolite-checks], [potentially troublesome informational checks]),
+  [], [enable_impolite_checks=yes])
+
+AC_ARG_ENABLE([man],
+  AS_HELP_STRING([--disable-man], [man pages]),
+  [], [enable_man=yes])
+
+AC_ARG_ENABLE([syslog],
+  AS_HELP_STRING([--disable-syslog], [logging to syslog]),
+  [], [enable_syslog=yes])
+
+AC_ARG_ENABLE([test],
+  AS_HELP_STRING([--disable-test], [test suite]),
+  [], [enable_test=yes])
+
+# --enable-seccomp
+AC_ARG_ENABLE([seccomp],
+  AS_HELP_STRING([--disable-seccomp], [root emulation with --seccomp]))
+AS_CASE([$enable_seccomp],
+  [yes],  # explicit “yes”
+    [want_seccomp=yes
+     need_seccomp=yes
+     msg_seccomp=yes],
+  [no],   # explicit “no”
+    [want_seccomp=no
+     need_seccomp=no
+     msg_seccomp=no],
+  [''],   # option not specified
+    [want_seccomp=yes
+     need_seccomp=no
+     msg_seccomp='if tested working'],
+  [*],    # anything else
+    [AC_MSG_ERROR([invalid --enable-seccomp arg: $enable_seccomp])])
+
+# --with-gc
+AC_ARG_WITH([gc],
+  AS_HELP_STRING([--with-gc@<:@=yes|no@:>@],
+                 [enable conservative garbage collection with libgc]))
+AS_CASE([$with_gc],
+  [yes],
+    [want_gc=yes
+     need_gc=yes],
+  [no],
+    [want_gc=no
+     need_gc=no],
+  [''],
+    [want_gc=yes
+     need_gc=no],
+  [*],
+    [AC_MSG_ERROR([--with-gc: bad argument: $with_gc])])
+
+AC_ARG_WITH([gc-include],
+  AS_HELP_STRING([--with-gc-include=DIR],
+                 [directory containing gc.h]))
+AS_IF([test -n "$with_gc_include"],
+      [inc_libgc=$with_gc_include
+       CH_REQUIRE_DIR([$inc_gc], [--with-gc-include])])
+
+AC_ARG_WITH([gc-lib],
+  AS_HELP_STRING([--with-gc-lib=DIR],
+                 [directory containing libgc.so]))
+AS_IF([test -n "$with_gc_lib"],
+      [lib_json=$with_gc_lib
+       CH_REQUIRE_DIR([$lib_gc], [--with-gc])])
+
+# --with-json
+AC_ARG_WITH([json],
+  AS_HELP_STRING([--with-json@<:@=yes|no@:>@],
+                 [enable JSON features by linking with libcjson]))
+AS_CASE([$with_json],
+  [yes],  # --with-json=yes or --with-json
+    [want_json=yes
+     need_json=yes],
+  [no],   # --with-json=no or --without-json
+    [want_json=no
+     need_json=no],
+  [''],   # neither --with-json nor --without-json specified
+    [want_json=yes
+     need_json=no],
+  [*],    # unknown argument
+    [AC_MSG_ERROR([--with-json: bad argument: $with_json])])
+
+AC_ARG_WITH([json-include],
+  AS_HELP_STRING([--with-json-include=DIR],
+                 [directory containing cJSON.h]))
+AS_IF([test -n "$with_json_include"],
+      [inc_json=$with_json_include
+       CH_REQUIRE_DIR([$inc_json], [--with-json-include])])
+
+AC_ARG_WITH([json-lib],
+  AS_HELP_STRING([--with-json-lib=DIR],
+                 [directory containing libcjson.so]))
+AS_IF([test -n "$with_json_lib"],
+      [lib_json=$with_json_lib
+       CH_REQUIRE_DIR([$lib_json], [--with-json-lib])])
+
+# --with-squashfuse
+AC_ARG_WITH([squashfuse],
+  AS_HELP_STRING([--with-squashfuse@<:@=yes|no@:>@],
+                 [link with libsquashfuse for internal squash mounting]))
+AS_CASE([$with_squashfuse],
+  [yes],
+    [want_squashfuse=yes
+     need_squashfuse=yes],
+  [no],
+    [want_squashfuse=no
+     need_squashfuse=no],
+  [''],
+    [want_squashfuse=yes
+     need_squashfuse=no],
+  [*],
+    [AC_MSG_ERROR([--with-squashfuse: bad argument: $with_squashfuse])])
+
+AC_ARG_WITH([squashfuse-include],
+  AS_HELP_STRING([--with-squashfuse-include=DIR],
+                 [parent of squashfuse include directory]))
+AS_IF([test -n "$with_squashfuse_include"],
+      [inc_squashfuse=$with_squashfuse_include
+       CH_REQUIRE_DIR([$inc_squashfuse], [--with-squashfuse-include])
+       # If the user gave us the directory containing ll.h et al. rather than
+       # squashfuse/ as expected, fix it so #include "squashfuse/ll.h" works.
+       AS_IF([   ! test -d "$inc_squashfuse/squashfuse" \
+              &&   test -f "$inc_squashfuse/ll.h"],
+             [inc_squashfuse=$(dirname $inc_squashfuse)
+              AC_MSG_WARN([using --with-squashfuse-include=$inc_squashfuse])]
+       ]))
+
+AC_ARG_WITH([squashfuse-lib],
+  AS_HELP_STRING([--with-squashfuse-lib=DIR],
+                 [directory containing libsquashfuse_ll.so]))
+AS_IF([test -n "$with_squashfuse_lib"],
+      [lib_squashfuse=$with_squashfuse_lib
+       CH_REQUIRE_DIR([$lib_squashfuse], [--with-squashfuse-lib])])
+
+# --with-python
+AC_ARG_WITH([python],
+  AS_HELP_STRING(
+    [--with-python=SHEBANG],
+    [Python shebang to use for scripts (default: "/usr/bin/env python3")]),
+  [PYTHON_SHEBANG="$withval"],
+  [PYTHON_SHEBANG='/usr/bin/env python3'])
+
+# Can’t deduce shebang from Gentoo “sphinx-python”; allow override. See #629.
+AC_ARG_WITH([sphinx-python],
+  AS_HELP_STRING(
+    [--with-sphinx-python=SHEBANG],
+    [Python shebang used by Sphinx (default: deduced from sphinx-build executable]]),
+    [sphinx_python="$withval"],
+    [sphinx_python=''])
+
 
 ### C compiler ###############################################################
 
 # Need a C99 compiler. (See https://stackoverflow.com/a/28558338.)
 AC_PROG_CC
-
-# Set up CFLAGS.
-ch_cflags='-std=c99 -Wall'
-AS_IF([test -n "$lib_libsquashfuse"],
-      [ch_cflags="$ch_cflags -I$inc_libsquashfuse -L$lib_libsquashfuse"
-       # Without this, clang fails with “error: argument unused during
-       # compilation” on the -L. GCC ignores it.
-       ch_cflags="$ch_cflags -Wno-unused-command-line-argument"])
-AS_IF([test $use_werror = yes],
-      [ch_cflags="$ch_cflags -Werror"])
-
-AX_CHECK_COMPILE_FLAG([$ch_cflags], [
-  CFLAGS="$CFLAGS $ch_cflags"
-], [
-  AC_MSG_ERROR([no suitable C99 compiler found])
-])
 AS_IF([test "$CC" = icc],
       [AC_MSG_ERROR([icc not supported (see PR @%:@481)])])
+
+# Compiler flags. Prepend our flags so that the user’s flags are at the end
+# and can thus override ours.
+CH_FLAG_ADD([CFLAGS], [], [-std=c99])
+CH_FLAG_ADD([CFLAGS], [], [-Wall])
+CH_FLAG_ADD([CPPFLAGS], [-I], [$inc_gc])
+CH_FLAG_ADD([CPPFLAGS], [-I], [$inc_json])
+CH_FLAG_ADD([CPPFLAGS], [-I], [$inc_squashfuse])
+CH_FLAG_ADD([LDFLAGS], [-L], [$lib_gc])
+CH_FLAG_ADD([LDFLAGS], [-L], [$lib_json])
+CH_FLAG_ADD([LDFLAGS], [-L], [$lib_squashfuse])
+
+# Compiler flags for libfuse3, which is a pre-requisite for SquashFUSE. As of
+# 0.5.0, SquashFUSE’s ll.h won’t build without appropriate -I for libfuse3
+# [1]. We use pkg-config to find it, but see #1844.
+#
+# We avoid PKG_CHECK_MODULES because it introduces a dependency on pkg-config
+# at autogen.sh time, with impressively incomprehensible error messages if
+# it’s not met [2]. This approache also seems simpler [3]?
+#
+# [1]: https://github.com/vasi/squashfuse/commit/eca5764
+# [2]: https://ae1020.github.io/undefined-macro-pkg-config/
+# [3]: https://tirania.org/blog/archive/2012/Oct-20.html
+AS_IF([test $want_squashfuse = yes], [
+  AC_CHECK_PROG(have_pkg_config, pkg-config, yes, no)
+  AS_IF([test $have_pkg_config != yes],
+        [AC_MSG_ERROR([need pkg-config to find libfuse3; try --with-squashfuse=no or see issue @%:@1844])])
+  AC_MSG_CHECKING([for libfuse3 compiler flags])
+  AS_IF([pkg-config --exists fuse3], [
+    # note: m4_strip() no worky
+    cppflags=$(pkg-config --cflags-only-I fuse3 | sed -E s'/\s+$//')
+    CH_FLAG_ADD([CPPFLAGS], [], [$cppflags])
+    cflags=$(pkg-config --cflags-only-other fuse3 | sed -E s'/\s+$//')
+    CH_FLAG_ADD([CFLAGS], [], [$cflags])
+    AC_MSG_RESULT([found: $cppflags $cflags])
+  ],
+  [AC_MSG_RESULT([not found])])
+])
 
 
 ### ch-run required ##########################################################
 
-# Only ch-run needs any kind of interesting library stuff; this variable holds
-# the library arguments we need. This also requires us to use AC_CHECK_LIB
-# instead of the (recommended by docs) AC_SEARCH_LIBS, because that adds
-# things to LIBS, which we don’t want because it’s applied to all executables.
-CH_RUN_LIBS=
-
-# asprintf(3)
-#
-# You can do this with AC_CHECK_FUNC or AC_CHECK_FUNCS, but those macros call
-# the function with no arguments. This causes a warning for asprintf() for
-# some compilers (and I have no clue why others accept it); see issue #798.
-# Instead, try to build a small test program that calls asprintf() correctly.
-AC_MSG_CHECKING([for asprintf in libc])
-AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
-    #define _GNU_SOURCE
-    #include <stdio.h>
-    #include <stdlib.h>
-
-    int main(void)
-    {
-       char *p;
-       if (asprintf(&p, "WEIRD AL YANKOVIC\n") >= 0)
-          free(p);
-       return 0;
-    }
-  ]])],
-  [AC_MSG_RESULT([yes])],
-  [AC_MSG_RESULT([no])
-   AC_MSG_ERROR([asprintf(3) not found; please report this bug])])
+# Note: We link both ch-run and ch-checkns with all the shared libraries,
+# despite the latter using much less, depending on the compiler to omit
+# libraries that aren’t actually used (gcc does this) or just not caring that
+# extra libraries are linked.
 
 # argp_parse(3), which is included with glibc but not other libc’s, e.g. musl.
-AC_MSG_CHECKING([for argp_parse in libc])
-AC_LINK_IFELSE([AC_LANG_SOURCE([[
-    #include <argp.h>
+# In the latter case, we need an external libargp.
+AC_SEARCH_LIBS(argp_parse, argp, [],
+  [AC_MSG_ERROR([argp_parse(3) not found; please report this bug])])
 
-    int main(void)
-    {
-        argp_parse(0, 1, NULL, 0, 0, 0);
-        return 0;
-    }
-  ]])],
-  [AC_MSG_RESULT([yes])],  # built-in, no further action
-  [AC_MSG_RESULT([no])     # try external libargp
-   AC_CHECK_LIB(
-     [argp], [argp_parse],
-     [CH_RUN_LIBS="-largp $CH_RUN_LIBS"],
-     [AC_MSG_ERROR([argp_parse(3) not found; please report this bug])])])
-
-# pthreads; needed for “ch-run --join”.
+# pthreads; needed for “ch-run --join” e.g. sem_open(3).
 AX_PTHREAD
+CH_FLAG_ADD([CFLAGS], [], [$PTHREAD_CFLAGS])
+CH_FLAG_ADD([LIBS], [], [$PTHREAD_LIBS])
 
-# POSIX IPC lives in librt.
-AC_CHECK_LIB([rt], [shm_open], [CH_RUN_LIBS="-lrt $CH_RUN_LIBS"], [
-  AC_MSG_ERROR([shm_open(3) not found])
-])
+# POSIX IPC sometimes lives in librt.
+AC_SEARCH_LIBS(shm_open, rt, [],
+  [AC_MSG_ERROR([shm_open(3) not found; please report this bug])])
 
 # User namespaces
 AC_MSG_CHECKING([if in chroot])  # https://unix.stackexchange.com/a/14346
@@ -339,6 +443,19 @@ AC_RUN_IFELSE([AC_LANG_SOURCE([[
   [AC_MSG_ERROR([cross-compilation not supported])])
 AC_MSG_RESULT($have_userns)
 
+
+### ch-run optional ##########################################################
+
+# strerrorname_np(3), in newer glibc but not e.g. musl
+AC_CHECK_FUNCS([strerrorname_np])
+
+# FNM_EXTMATCH is a GNU extension to support extended globs in fnmatch(3).
+AC_CHECK_DECL(FNM_EXTMATCH,
+              [have_fnm_extmatch=yes],
+              [have_fnm_extmatch=no],
+              [[#define _GNU_SOURCE
+                #include <fnmatch.h>]])
+
 # overlayfs
 AC_DEFUN([CH_OVERLAY_C], [[
   #define _GNU_SOURCE
@@ -352,8 +469,8 @@ AC_DEFUN([CH_OVERLAY_C], [[
   #include <sys/stat.h>
   #include <unistd.h>
 
-  #define T_(x) if (!(x)) fatal_(__FILE__, __LINE__, errno, #x)
-  #define Z_(x) if (x) fatal_(__FILE__, __LINE__, errno, #x)
+  #define T(x) if (!(x)) fatal_(__FILE__, __LINE__, errno, #x)
+  #define Z(x) if (x) fatal_(__FILE__, __LINE__, errno, #x)
 
   void fatal_(const char *file, int line, int errno_, const char *str)
   {
@@ -369,37 +486,37 @@ AC_DEFUN([CH_OVERLAY_C], [[
      gid_t egid = getegid();
 
      // enter namespaces
-     Z_ (unshare(CLONE_NEWNS|CLONE_NEWUSER));
+     Z (unshare(CLONE_NEWNS|CLONE_NEWUSER));
 
      // set up ID maps
-     T_ (-1 != (fd = open("/proc/self/uid_map", O_WRONLY)));
-     T_ (1 <= dprintf(fd, "%d %d 1\n", 0, euid));
-     Z_ (close(fd));
-     T_ (-1 != (fd = open("/proc/self/setgroups", O_WRONLY)));
-     T_ (1 <= dprintf(fd, "deny\n"));
-     Z_ (close(fd));
-     T_ (-1 != (fd = open("/proc/self/gid_map", O_WRONLY)));
-     T_ (1 <= dprintf(fd, "%d %d 1\n", 0, egid));
-     Z_ (close(fd));
+     T (-1 != (fd = open("/proc/self/uid_map", O_WRONLY)));
+     T (1 <= dprintf(fd, "%d %d 1\n", 0, euid));
+     Z (close(fd));
+     T (-1 != (fd = open("/proc/self/setgroups", O_WRONLY)));
+     T (1 <= dprintf(fd, "deny\n"));
+     Z (close(fd));
+     T (-1 != (fd = open("/proc/self/gid_map", O_WRONLY)));
+     T (1 <= dprintf(fd, "%d %d 1\n", 0, egid));
+     Z (close(fd));
 
      // set up overlayfs
-     Z_ (mount("/", "/", NULL, MS_BIND | MS_REC | MS_PRIVATE, NULL));
-     Z_ (mount(NULL, "/mnt", "tmpfs", 0, NULL));
-     Z_ (mkdir("/mnt/upper", 0700));
-     Z_ (mkdir("/mnt/lower", 0700));
-     Z_ (mkdir("/mnt/lower/test", 0700));
-     Z_ (mkdir("/mnt/work", 0700));
-     Z_ (mkdir("/mnt/merged", 0700));
-     Z_ (mount(NULL, "/mnt/merged", "overlay", MS_NOATIME,
-               "lowerdir=/mnt/lower,"
-               "upperdir=/mnt/upper,"
-               "workdir=/mnt/work,"
-               "index=on,userxattr,volatile"));
+     Z (mount("/", "/", NULL, MS_BIND | MS_REC | MS_PRIVATE, NULL));
+     Z (mount(NULL, "/mnt", "tmpfs", 0, NULL));
+     Z (mkdir("/mnt/upper", 0700));
+     Z (mkdir("/mnt/lower", 0700));
+     Z (mkdir("/mnt/lower/test", 0700));
+     Z (mkdir("/mnt/work", 0700));
+     Z (mkdir("/mnt/merged", 0700));
+     Z (mount(NULL, "/mnt/merged", "overlay", MS_NOATIME,
+             "lowerdir=/mnt/lower,"
+             "upperdir=/mnt/upper,"
+             "workdir=/mnt/work,"
+             "index=on,userxattr,volatile"));
 
      // test if user xattrs are working
   #ifdef XATTRS
-     Z_ (rmdir("/mnt/merged/test"));
-     Z_ (mkdir("/mnt/merged/test", 0700));
+     Z (rmdir("/mnt/merged/test"));
+     Z (mkdir("/mnt/merged/test", 0700));
   #endif
   }
 ]])
@@ -421,32 +538,51 @@ AS_IF([test $enable_impolite_checks = yes],
                      [AC_MSG_ERROR([cross-compilation not supported])])])
 AC_MSG_RESULT($have_tmpfs_xattrs)
 
+# libgc. Note that we don’t try to ensure the header we find matches the
+# library we find. Hopefully that’s not a probleqm.
+AS_IF([test $want_gc = yes], [
+  AC_SEARCH_LIBS(GC_malloc, gc,
+                 [have_libgc=yes
+                  CH_FLAG_ADD([LDFLAGS], ['-Wl,-rpath='], [$lib_gc])],
+                 [have_libgc=no])
+  AC_CHECK_HEADER([gc.h],
+                  [have_gc_h=yes],
+                  [have_gc_h=no])
+], [have_libgc=no
+    have_gc_h=no])
+# Error out if needed but not found.
+AS_IF([test $have_libgc = yes && test $have_gc_h = yes],
+      [have_gc=yes],
+      [have_gc=no])
+AS_IF([test $need_gc = yes && test $have_gc = no],
+      [AC_MSG_ERROR([--with-gc=yes but libgc not found])])
 
-### ch-run optional ##########################################################
-
-# FNM_EXTMATCH is a GNU extension to support extended globs in fnmatch(3).
-AC_CHECK_DECL(FNM_EXTMATCH,
-              [have_fnm_extmatch=yes],
-              [have_fnm_extmatch=no],
-              [[#define _GNU_SOURCE
-                #include <fnmatch.h>]])
-
-# strerrorname_np(3), in glibc but not e.g. musl
-AC_MSG_CHECKING([for strerrorname_np in libc])
-AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
-    #define _GNU_SOURCE
-    #include <string.h>
-
-    int main(void)
-    {
-      strerrorname_np(0);
-      return 0;
-    }
-  ]])],
-  [AC_MSG_RESULT([yes])
-   have_strerrorname_np=yes],
-  [AC_MSG_RESULT([no])
-   have_strerrorname_np=no])
+# cJSON. Also do not check this header matches the library we find.
+AS_IF([test $want_json = yes], [
+  AC_SEARCH_LIBS(cJSON_ParseWithLength, cjson,
+                 [have_libcjson=yes
+                  CH_FLAG_ADD([LDFLAGS], ['-Wl,-rpath='], [$lib_json])],
+                 [have_libcjson=no])
+  # The include file installs by default to “$PREFIX/include/cjson/cJSON.h”,
+  # but --with-json-include shouldn’t require a “cjson” subdirectory and it
+  # seemed impossible to document that concisely anyway. Thereforre, try both
+  # and define a macro. Double quotes support bundling it with Charliecloud.
+  AC_CHECK_HEADER([cJSON.h],
+                  [have_cjson_h=yes
+                   cjson_h='"cJSON.h"'],
+                  [AC_CHECK_HEADER([cjson/cJSON.h],
+                                   [have_cjson_h=yes
+                                    cjson_h='"cjson/cJSON.h"'],
+                                   [cjson_h='not found'
+                                    have_cjson_h=no])])
+], [have_libcjson=no
+    have_cjson_h=no])
+# Error out if needed but not found.
+AS_IF([test $have_libcjson = yes && test $have_cjson_h = yes],
+      [have_json=yes],
+      [have_json=no])
+AS_IF([test $need_json = yes && test $have_json = no],
+      [AC_MSG_ERROR([--with-json=yes but cJSON not found])])
 
 # Should we build seccomp?
 AC_MSG_CHECKING([for seccomp filter support])
@@ -459,14 +595,14 @@ AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #include <stdlib.h>
     #include <sys/prctl.h>
 
-    #define Z_(x)  if (x) { perror(NULL); exit(1); }
+    #define Z(x)  if (x) { perror(NULL); exit(1); }
 
     int main(void)
     {
        struct sock_filter f[] = { BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW) };
        struct sock_fprog p = { 1, f };
-       Z_ (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0, 0));
-       Z_ (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p, 0, 0, 0));
+       Z (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0, 0));
+       Z (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p, 0, 0, 0));
        return 0;
     }
   ]])],
@@ -498,56 +634,36 @@ AC_CHECK_PROG([SQUASHFUSE], [squashfuse], [squashfuse])
 CH_CHECK_VERSION([SQUASHFUSE], [$vmin_squashfuse],
                  [--help 2>&1 | head -1 | cut -d' ' -f2])
 
-# Check for libsquashfuse if it’s wanted.
-have_libfuse3=n/a
-have_libsquashfuse_ll=n/a
-have_ll_h=n/a
-AS_IF([test $want_libsquashfuse = yes], [
-  # libfuse3. As of version 0.5.0, SquashFUSE’s ll.h won’t build without an
-  # appropriate -I [1]. Presently we use pkg-config to find it, but see #1844.
-  #
-  # We avoid PKG_CHECK_MODULES because it introduces a dependency on
-  # pkg-config at autogen.sh time, with impressively incomprehensible error
-  # messages if it’s not met [2]. The approach below also seems simpler [3]?
-  #
-  # [1]: https://github.com/vasi/squashfuse/commit/eca5764
-  # [2]: https://ae1020.github.io/undefined-macro-pkg-config/
-  # [3]: https://tirania.org/blog/archive/2012/Oct-20.html
-  AC_CHECK_PROG(have_pkg_config, pkg-config, yes, no)
-  AS_IF([test $have_pkg_config != yes],
-        [AC_MSG_ERROR([need pkg-config to find libfuse3; try --with-libsquashfuse=no or see issue @%:@1844])])
-  AS_IF([pkg-config --exists fuse3], [
-    have_libfuse3=yes
-    CFLAGS="$CFLAGS $(pkg-config --cflags fuse3)"
-    # libsquashfuse?
-    AC_CHECK_LIB([squashfuse_ll], [sqfs_ll_mount],
-      [have_libsquashfuse_ll=yes],
-      [have_libsquashfuse_ll=no])
-    # ll.h?
-    AC_CHECK_HEADER([squashfuse/ll.h],
-      [have_ll_h=yes],
-      [have_ll_h=no],
-      [#define SQFS_CONFIG_H
-       #define FUSE_USE_VERSION 32
-      ])  # see comment in ch_fuse.c regarding these defines
-  ],
-  [have_libfuse3=no])
+# libsquashfuse
+have_libfuse3=no
+have_libsquashfuse=no
+have_ll_h=no
+AS_IF([test $want_squashfuse = yes], [
+  AC_SEARCH_LIBS(fuse_session_new, fuse3,
+                 [have_libfuse3=yes],
+                 [have_libfuse3=no])
+  AC_SEARCH_LIBS(sqfs_ll_mount, squashfuse_ll,
+                 [have_libsquashfuse=yes
+                  CH_FLAG_ADD([LDFLAGS], ['-Wl,-rpath='], [$lib_squashfuse])],
+                 [have_libsquashfuse=no])
+  AC_CHECK_HEADER([squashfuse/ll.h],
+                  [have_ll_h=yes],
+                  [have_ll_h=no],
+                  [#define SQFS_CONFIG_H
+                   #define FUSE_USE_VERSION 32
+                  ])  # see comment in fuse.c regarding these defines
 ])
-
-# Should we link with libsquashfuse?
-AS_IF([   test $want_libsquashfuse = yes \
-       && test $have_libfuse3 = yes \
-       && test $have_libsquashfuse_ll = yes \
+AS_IF([   test $have_libfuse3 = yes \
+       && test $have_libsquashfuse = yes \
        && test $have_ll_h = yes],
-      [have_libsquashfuse=yes
-       AS_IF([test -n "$lib_libsquashfuse"],
-             [rpath_libsquashfuse=-Wl,-rpath=$lib_libsquashfuse],
-             [rpath_libsquashfuse=])
-       CH_RUN_LIBS="-lsquashfuse_ll -lfuse3 $rpath_libsquashfuse $CH_RUN_LIBS"],
-      [have_libsquashfuse=no])
-AS_IF([   test $need_libsquashfuse = yes \
-       && test $have_libsquashfuse = no],
-      [AC_MSG_ERROR([libsquashfuse requested but not found])])
+      [have_squashfuse=yes],
+      [have_squashfuse=no])
+AS_IF([test $need_squashfuse = yes], [
+  AS_IF([test $have_libfuse3 = no],
+        AC_MSG_ERROR([--with-squashfuse=yes but libfuse3 not found]))
+  AS_IF([test $have_squashfuse = no],
+        AC_MSG_ERROR([--with-squashfuse=yes but libsquashfuse not found]))
+])
 
 # Any SquashFUSE support at all?
 AS_IF([   test -n "$SQUASHFUSE" \
@@ -602,7 +718,7 @@ AS_IF([test -e ./lib/lark-*.dist-info],
 AC_MSG_RESULT($lark_status)
 AS_IF([   test $enable_bundled_lark = yes \
        && test $lark_status != bundled],
-       [AC_MSG_ERROR([bundled Lark not found; see docs])])
+       AC_MSG_ERROR([bundled Lark not found; see docs])])
 
 # DOT
 vmin_dot=2.30.1
@@ -744,6 +860,26 @@ AC_CHECK_PROG([WGET], [wget], [wget])
 CH_CHECK_VERSION([WGET], [$vmin_wget], [--version | head -1 | cut -d' ' -f3])
 
 
+### Finalize C compiler ######################################################
+
+# Add -Werror if appropriate. This is here because “running configure tests
+# with warnings promoted to errors is not supported” [1], which probably
+# explains #798.
+#
+# [1]: https://github.com/autotools-mirror/autoconf/blob/1f38316/NEWS#L341
+AS_IF([test $use_werror = yes],
+      CH_FLAG_ADD([CFLAGS], [], [-Werror]))
+
+# Test compiler flags. This is at the end to be sure we’ve captured all
+# changes.
+AX_CHECK_PREPROC_FLAG([$CPPFLAGS], [],
+                      [AC_MSG_ERROR([cannot preprocess; see config.log])])
+AX_CHECK_COMPILE_FLAG([$CFLAGS], [],
+                      [AC_MSG_ERROR([cannot compile; see config.log])])
+AX_CHECK_LINK_FLAG([$LDFLAGS], [],
+                   [AC_MSG_ERROR([cannot link; see config.log])])
+
+
 ### Output variables #########################################################
 
 # Autotools output variables are ... interesting. This is my best
@@ -781,16 +917,16 @@ CH_CHECK_VERSION([WGET], [$vmin_wget], [--version | head -1 | cut -d' ' -f3])
 #      the output Makefile. It *does not* create a Make variable.
 #
 #   4. AC_DEFINE(foo, value, comment) #define’s the preprocessor symbol foo to
-#      value in config.h. (Supposedly value and comment are optional but I got
-#      warnings doing that.) So this is how you make configure values
-#      available in C code (as macros, not variables). Typically you would
-#      define something or not (allowing #ifdef), rather than always define to
-#      true or false (which would require #if).
+#      value in config.h. (Supposedly, value and comment are optional but I
+#      got warnings doing that.) Importantly, value is not expanded. This is
+#      good for either defining or not defining a C macro; you can then use
+#      #ifdef to gate on that macro.
 #
-#   5. AC_DEFINE_UNQUOTES adds some extra transformations to the above. I
-#      didn’t quite follow.
+#   5. AC_DEFINE_UNQUOTED also expands value. This is good for defining a C
+#      macro to the actual value of some configure variable.
 #
-# Below are all the variables we want available outside configure.
+# Below are the variables we need outside configure that must be manually
+# output (e.g., AC_CHECK_FUNCS already sets HAVE_STRERRORNAME_NP above).
 
 AM_CONDITIONAL([ENABLE_CH_IMAGE], [test $enable_ch_image = yes])
 AM_CONDITIONAL([ENABLE_HTML], [test $enable_html = yes])
@@ -800,23 +936,29 @@ AS_IF([test $enable_syslog = yes],
       [AC_DEFINE([ENABLE_SYSLOG], [1], [log to syslog])])
 AM_CONDITIONAL([ENABLE_TEST], [test $enable_test = yes])
 
-AC_SUBST([CH_RUN_LIBS])
-AC_SUBST([PYTHON_SHEBANG])
-AC_SUBST([SPHINX])
+AC_SUBST(CFLAGS)
+AC_SUBST(LDFLAGS)
+AC_SUBST(PYTHON_SHEBANG)
+AC_SUBST(SPHINX)
 
-AS_IF([test $have_overlayfs = yes],
-      [AC_DEFINE([HAVE_OVERLAYFS], [1], [unprivileged overlayfs])])
-AS_IF([test $have_tmpfs_xattrs = yes],
-      [AC_DEFINE([HAVE_TMPFS_XATTRS], [1], [tmpfs user xattrs])])
 AS_IF([test $have_fnm_extmatch = yes],
       [AC_DEFINE([HAVE_FNM_EXTMATCH], [1], [extended globs supported])])
+AS_IF([test $have_gc = yes],
+      [AC_DEFINE([HAVE_GC], [1], [enable garbage collection])])
+AM_CONDITIONAL([HAVE_JSON], [test $have_json = yes])
+AS_IF([test $have_json = yes],
+      [AC_DEFINE([HAVE_JSON], [1], [enable JSON features])
+       AC_DEFINE_UNQUOTED([CJSON_H], [$cjson_h], [cJSON.h location])])
+AM_CONDITIONAL([HAVE_SQUASHFUSE], [test $have_squashfuse = yes])
+AS_IF([test $have_squashfuse = yes],
+      [AC_DEFINE([HAVE_SQUASHFUSE], [1], [link with libsquashfuse])])
+AS_IF([test $have_overlayfs = yes],
+      [AC_DEFINE([HAVE_OVERLAYFS], [1], [unprivileged overlayfs])])
 AS_IF([test $have_seccomp = yes],
       [AC_DEFINE([HAVE_SECCOMP], [1], [seccomp supported])])
-AM_CONDITIONAL([HAVE_LIBSQUASHFUSE], [test $have_libsquashfuse = yes])
-AS_IF([test $have_libsquashfuse = yes],
-      [AC_DEFINE([HAVE_LIBSQUASHFUSE], [1], [link with libsquashfuse])])
-AS_IF([test $have_strerrorname_np = yes],
-      [AC_DEFINE([HAVE_STRERRORNAME_NP], [1], [C errno constants in errors])])
+AM_CONDITIONAL([HAVE_SECCOMP], [test $have_seccomp = yes])
+AS_IF([test $have_tmpfs_xattrs = yes],
+      [AC_DEFINE([HAVE_TMPFS_XATTRS], [1], [tmpfs user xattrs])])
 
 
 ### Prepare report ###########################################################
@@ -828,6 +970,20 @@ AS_IF([test $have_strerrorname_np = yes],
 AS_IF([   test $have_userns = yes],
       [have_ch_run=yes],
       [have_ch_run=no])
+
+AS_IF([   test $want_gc = yes],
+      [note_libgc=$have_libgc
+       note_gc_h=$have_gc_h],
+      [note_libgc='not tested'
+       note_gc_h='not tested'])
+
+AS_IF([   test $want_json = yes],
+      [note_libcjson=$have_libcjson
+       AS_IF([test $have_cjson_h = yes],
+             [note_cjson_h="yes, $cjson_h"],
+             [note_cjson_h=no])],
+      [note_libcjson='not tested'
+       note_cjson_h='not tested'])
 
 # image builders
 
@@ -964,19 +1120,34 @@ Building Charliecloud
     test suite ... ${enable_test}
 
   required:
-    C99 compiler ... ${CC} ${CFLAGS}
+    C99 compiler ... ${CC}
+    libraries ... ${LIBS}
+    \$CPPFLAGS ... ${CPPFLAGS}
+    \$CFLAGS ... ${CFLAGS}
+    \$LDFLAGS ... ${LDFLAGS}
 
-  optional:
-    extended glob patterns in --unset-env ... ${have_fnm_extmatch}
-    C errno constants in errors ... ${have_strerrorname_np}
+  extended glob patterns in --unset-env: ${have_fnm_extmatch}
+  error messages include symbolic errno constant: ${ac_cv_func_strerrorname_np}
 
-  ch-run(1) internal SquashFS mounting: ${have_libsquashfuse}
-    enabled ... ${want_libsquashfuse}
-    libfuse3 ... ${have_libfuse3} ${fuse3_CFLAGS:-}
-    libsquashfuse_ll ... ${have_libsquashfuse_ll}
+  garbage collection: ${have_gc}
+    enabled ... ${want_gc}
+    libgc ... ${note_libgc}
+    gc.h ... ${note_gc_h}
+
+  JSON features: ${have_json}
+    enabled ... ${want_json}
+    libcjson ... ${note_libcjson}
+    cJSON.h ... ${note_cjson_h}
+
+  ch-run(1) internal SquashFS mounting: ${have_squashfuse}
+    enabled ... ${want_squashfuse}
+    libfuse3 ... ${have_libfuse3}
+    libsquashfuse_ll ... ${have_libsquashfuse}
     ll.h header ... ${have_ll_h}
 
   documentation: ${have_docs}
+    HTML enabled ... ${enable_html}
+    man pages enabled ... ${enable_man}
     sphinx-build(1) ≥ $vmin_sphinx ... ${SPHINX_VERSION_NOTE}
     sphinx-build(1) Python ... ${sphinx_python:-n/a}
     "docutils" module ≥ $vmin_docutils ... ${DOCUTILS_VERSION_NOTE}

@@ -83,6 +83,7 @@ can exclude some features with:
   :code:`--disable-ch-image` :code:`ch-image` unprivileged builder & image manager
   :code:`--disable-html`     HTML documentation
   :code:`--disable-man`      man pages
+  :code:`--disable-seccomp`  seccomp-based root emulation (:code:`--seccomp`)
   :code:`--disable-syslog`   logging to syslog (see individual man pages)
   :code:`--disable-tests`    test suite
   ========================== =======================================================
@@ -93,29 +94,7 @@ be built.
 Dependency selection: :code:`--with-FOO`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Some dependencies can be specified as follows. Note only some of these support
-:code:`--with-FOO=no`, as listed.
-
-:code:`--with-libsquashfuse={yes,no,PATH}`
-  Whether to link with :code:`libsquashfuse`. Options:
-
-  * If not specified: Look for :code:`libsquashfuse` in standard install
-    locations and link with it if found. Otherwise disable internal SquashFS
-    mount, with no warning or error.
-
-  * :code:`yes`: Look for :code:`libsquashfuse` in standard locations and link
-    with it if found; otherwise, error.
-
-  * :code:`no`: Disable :code:`libsquashfuse` linking and internal SquashFS
-    mounting, even if it’s installed.
-
-  * Path to :code:`libsquashfuse` install prefix: Link with
-    :code:`libsquashfuse` found there, or error if not found, and add it to
-    :code:`ch-run`'s RPATH. (Note this argument is *not* the directory
-    containing the shared library or header file.)
-
-  **Note:** A very specific version and configuration of SquashFUSE is
-  required. See below for details.
+There are three Python-related dependency switches:
 
 :code:`--with-python=SHEBANG`
   Shebang line to use for Python scripts. Default:
@@ -128,6 +107,65 @@ Some dependencies can be specified as follows. Note only some of these support
 :code:`--with-sphinx-python=PATH`
   Path to Python used by :code:`sphinx-build`. Default: shebang of
   :code:`sphinx-build`.
+
+Some features of :code:`ch-run` require linking with C libraries and can be
+enabled or disabled with :code:`--with` options. For a library :code:`libfoo`,
+if you specify:
+
+  * Neither :code:`--with-foo` nor :code:`--without-foo`: Enable
+    :code:`libfoo` features if *both* the library and its development files
+    are found; otherwise, disable them. (E.g., if you are installing
+    :code:`libfoo` from your Linux distribution, you probably need both
+    :code:`libfoo` and :code:`libfoo-dev` packages.)
+
+  * :code:`--with-foo` or :code:`--with-foo=yes`: Insist on a build with
+    :code:`libfoo`; :code:`configure` fails if it can’t be built against.
+
+  * :code:`--without-foo` or :code:`--with-foo=no`: Build without
+    :code:`libfoo` and don’t even try to find it.
+
+If the include files and shared libraries are not in system-default paths, you
+will need to provide their locations with :code:`--with-foo-include` and
+:code:`--with-foo-lib`. If the latter is given, link it into :code:`ch-run`
+with :code:`RPATH`.
+
+The specific features and flags are:
+
+:code:`--with-gc`
+   Use the `Boehm-Demers-Weiser <https://github.com/ivmai/bdwgc>`_
+   conservative garbage collector. (Yes, C can be a garbage-collected
+   language. See the contributors’ guide for gory details on :code:`ch-run`
+   memory management.)
+
+   :code:`--with-gc-include=DIR`
+      Directory containing :code:`gc.h`.
+
+   :code:`--with-gc-lib=DIR`
+      Directory containing :code:`libgc.so`.
+
+:code:`--with-json`
+   Enable features that require JSON parsing, currently only CDI, by linking
+   with Dave Gamble’s `cJSON <https://github.com/DaveGamble/cJSON>`_ library.
+   (Note there are a few similarly-named libraries that are not what you
+   want.)
+
+   :code:`--with-json-include=DIR`
+      Directory containing :code:`cJSON.h`.
+
+   :code:`--with-json-lib=DIR`
+      Directory containing :code:`libcjson.so`.
+
+:code:`--with-squashfuse`
+   Internal mounting of SquashFS image using `SquashFUSE
+   <https://github.com/vasi/squashfuse>`_. Note that many distributions still
+   have a version that is too old.
+
+   :code:`--with-squashfuse-include=DIR`
+      *Parent* of directory containing :code:`squashfuse.h`. (SquashFUSE likes
+      to be included as :code:`squashfuse/squashfuse.h`.)
+
+   :code:`--with-squashfuse-lib=DIR`
+      Directory containing :code:`libsquashfuse_ll.so`.
 
 Less strict build: :code:`--enable-buggy-build`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

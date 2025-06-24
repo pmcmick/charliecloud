@@ -1,24 +1,25 @@
 # Image used for testing Charliecloud on a glibc OS, built with gcc. This will
 # work under Docker with “--privileged”.
 
+ARG branch
+ARG regy
 FROM debian:stable-slim
 
 
 ### OS packages we need
 
-# WARNING: After this section, installing/removing OS packages may fail,
-# because we might have deleted some important things for space.
-
 # FIXME: There are many opportunities for size optimization here, including
 # (1) --no-install-recommends or the corresponding apt config, (2) deleting
 # various dpkg/apt caches, and (3) deleting files we don’t really need, e.g.
-# GCC’s C++ libraries.
+# GCC’s C++ libraries. Take care not to break package installation in
+# downstream images, though.
 
 # The first group is for CI itself (i.e., this image), and the second is to
 # build and test Charliecloud.
 #
 # See: #1933
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y bash-completion \
                        cloc \
                        sudo \
@@ -26,10 +27,14 @@ RUN apt-get update \
  && apt-get install -y attr \
                        automake \
                        bats \
+                       bc \
+                       bsdextrautils \
                        fuse3 \
                        git \
                        graphviz \
+                       libcjson-dev \
                        libfuse3-dev \
+                       libgc-dev \
                        libtool \
                        pigz \
                        pkgconf \
@@ -41,7 +46,8 @@ RUN apt-get update \
                        rsync \
                        sl \
                        squashfs-tools \
-                       stow
+                       stow \
+                       time
 
 # Generate en_US.utf8 locale (#1934). See: https://serverfault.com/a/894545
 RUN apt-get install -y locales \
@@ -49,6 +55,17 @@ RUN apt-get install -y locales \
  && locale-gen \
  && locale -av
 
+# oras(1) to save/restore artifacts we want to pass between jobs that won’t
+# fit in the CI artifacts or cache.
+WORKDIR /usr/src
+RUN version=1.2.3 \
+ && base=https://github.com/oras-project/oras/releases/download/v${version} \
+ && file=oras_${version}_linux_amd64.tar.gz \
+ && wget -nv $base/$file \
+ && mkdir oras-${version} \
+ && cd oras-${version} \
+ && tar xf ../$file \
+ && mv oras /usr/bin
 
 ### Other Charliecloud dependencies.
 
@@ -98,9 +115,8 @@ RUN pip3 install --break-system-packages lark python-gitlab
 
 ### Environment setup (privileged)
 
-# Make /mnt writeable for all users (it might be used directly rather than
-# overmounted).
-RUN chmod 1777 /mnt
+# Make some directories writeable for all users.
+RUN chmod 1777 /mnt /usr/local/src
 
 # What is using the most disk space?
 RUN du -hax / | sort -h | tail -48
@@ -163,8 +179,9 @@ RUN date +'%c %Z'
 # Configure Git.
 RUN git config --global user.name 'Judit Polgár' \
  && git config --global user.email judit@example.com \
- && git config --global safe.directory '*' \
  && git config --global core.excludesfile ~/.gitignore \
+ && git config --global init.defaultBranch main \
+ && git config --global safe.directory '*' \
  && echo __ch-test_ignore__ >> ~/.gitignore
 
 

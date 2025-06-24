@@ -123,7 +123,7 @@ EOF
     echo "$output"
     [[ $status -eq $CH_ERR_MISC ]]
     # shellcheck disable=SC2016
-    [[ $output = *'--home failed: $HOME not set'* ]]
+    [[ $output = *'--home: $HOME not set'* ]]
 }
 
 
@@ -242,6 +242,7 @@ EOF
 
 
 @test 'ch-run --bind with tmpfs overmount' {
+    scope standard
     [[ -n $CH_TEST_SUDO ]] || skip 'sudo required'
     demand-overlayfs
 
@@ -278,6 +279,7 @@ EOF
     ls -l "$src"
 
     # --bind
+    echo \
     run ch-run -W -b "$src":/foo/bar "$img" -- ls -lahR /foo
     echo "$output"
     [[ $status -eq 0 ]]
@@ -646,7 +648,7 @@ EOF
 
     # missing “'”
     # shellcheck disable=SC2086
-    run ch-run --set-env=foo='$test:app' --env-no-expand -v "$ch_timg" -- /bin/true
+    run ch-run --set-env=foo='$test:app' --env-no-expand -vv "$ch_timg" -- /bin/true
     echo "$output"
     [[ $status -eq 0 ]]
     [[ $output = *'environment: foo=$test:app'* ]]
@@ -702,7 +704,7 @@ EOF
     run ch-run --unset-env= "$ch_timg" -- env
     echo "$output"
     [[ $status -eq $CH_ERR_MISC ]]
-    [[ $output = *'--unset-env: GLOB must have non-zero length'* ]]
+    [[ $output = *'environment options: argument must have non-zero length'* ]]
 }
 
 
@@ -978,7 +980,7 @@ EOF
         touch "${img}/${f}"
         echo "$output"
         [[ $status -eq $CH_ERR_MISC ]]
-        r="can't bind .+ to /.+/${f}: Not a directory"
+        r="can't bind .+ at /.+/${f}: Not a directory"
         echo "expected: ${r}"
         [[ $output =~ $r ]]
     done
@@ -1006,7 +1008,7 @@ EOF
         mkdir "${img}/${d}"
         echo "$output"
         [[ $status -eq $CH_ERR_MISC ]]
-        r="can't bind .+ to /.+/${d}: Not a directory"
+        r="can't bind .+ at /.+/${d}: Not a directory"
         echo "expected: ${r}"
         [[ $output =~ $r ]]
     done
@@ -1072,6 +1074,8 @@ EOF
 
 
 @test 'syslog' {
+    scope standard
+
     # This test depends on a fairly specific syslog configuration, so just do
     # it on GitHub Actions.
     [[ -n $GITHUB_ACTIONS ]] || skip 'GitHub Actions only'
@@ -1087,6 +1091,8 @@ EOF
 
 
 @test 'reprint warnings' {
+    scope standard
+
     run ch-run --warnings=0
     [[ $status -eq 0 ]]
     [[ $(echo "$output" | grep -Fc 'this is warning 1!') -eq 0 ]]
@@ -1096,7 +1102,7 @@ EOF
     run ch-run --warnings=1
     echo "$output"
     [[ $status -eq 0 ]]
-    [[ $output == *'ch-run['*']: warning: reprinting first 1 warning(s)'* ]]
+    [[ $output == *'ch-run['*']: reprinting first 1 warning(s)'* ]]
     [[ $(echo "$output" | grep -Fc 'this is warning 1!') -eq 2 ]]
     [[ $(echo "$output" | grep -Fc 'this is warning 2!') -eq 0 ]]
 
@@ -1105,29 +1111,31 @@ EOF
     run ch-run --warnings=100
     echo "$output"
     [[ $status -eq 0 ]]
-    [[ $output == *'ch-run['*']: warning: reprinting first '*' warning(s)'* ]]
+    [[ $output == *'ch-run['*']: reprinting first '*' warning(s)'* ]]
     [[ $(echo "$output" | grep -Fc 'this is warning 1!') -eq 2 ]]
     [[ $(echo "$output" | grep -Fc 'this is warning 100!') -eq 1 ]]
 
 }
 
 @test 'ch-run --quiet' {
+    scope standard
+
     # test --logging-test
-    run ch-run --test=log
+    run ch-run --test=log weirdal
     echo "$output"
     [[ $status -eq 0 ]]
     [[ $output = *'info'* ]]
     [[ $output = *'warning: warning'* ]]
 
     # quiet level 1
-    run ch-run -q --test=log
+    run ch-run -q --test=log weirdal
     echo "$output"
     [[ $status -eq 0 ]]
     [[ $output != *'info'* ]]
     [[ $output = *'warning: warning'* ]]
 
     # quiet level 2
-    run ch-run -qq --test=log
+    run ch-run -qq --test=log weirdal
     echo "$output"
     [[ $status -eq 0 ]]
     [[ $output != *'info'* ]]
@@ -1140,7 +1148,7 @@ EOF
     [[ $output = *"error: can't execve(2): doesnotexist: No such file or directory"* ]]
 
     # quiet level 3
-    run ch-run -qqq --test=log
+    run ch-run -qqq --test=log weirdal
     echo "$output"
     [[ $status -eq 0 ]]
     [[ $output != *'info'* ]]
@@ -1153,7 +1161,7 @@ EOF
     [[ $output != *"error: can't execve(2): doesnotexist: No such file or directory"* ]]
 
     # failure at quiet level 3
-    run ch-run -qqq --test=log-fail
+    run ch-run -qqq --test=log-fail weirdal
     [[ $status -eq $CH_ERR_MISC ]]
     [[ $output != *'info'* ]]
     [[ $output != *'warning: warning'* ]]
@@ -1161,6 +1169,7 @@ EOF
 }
 
 @test 'ch-run --write-fake errors' {
+    scope standard
     demand-overlayfs
 
     # bad tmpfs size

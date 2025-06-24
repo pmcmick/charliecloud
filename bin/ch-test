@@ -527,13 +527,14 @@ test_make_check_image () {
 
     sudo_required=$(cat "$img" | grep -F 'ch-test-need-sudo')
 
-    if [[ $phase == 'build' ]]; then
+    if [[ $phase == 'build' || $phase == 'build-images' ]]; then
         # Exclude Dockerfiles if we have no builder.
         if [[ $CH_TEST_BUILDER == none && $img == *Dockerfile* ]]; then
             pq_missing "$img" 'builder required'
             img_ok=
         fi
-        # Exclude if included builders are given and $CH_TEST_BUILDER isn’t one.
+        # Exclude if included builders are given and $CH_TEST_BUILDER isn’t
+        # one of them.
         if [[ -n $builder_include ]]; then
             builder_ok=
             for b in $builder_include; do

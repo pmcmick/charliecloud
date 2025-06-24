@@ -1,0 +1,4 @@
+# Tiny image for testing gitlab.com registry pull.
+
+FROM busybox:musl
+RUN echo 'weird al' > /yankovic

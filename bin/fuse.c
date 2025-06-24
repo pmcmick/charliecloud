@@ -7,9 +7,8 @@
    sq_       Charliecloud */
 
 #define _GNU_SOURCE
-#include <dirent.h>
-#include <stdlib.h>
-#include <string.h>
+// config.h and fuse.h are below for this file
+
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -35,10 +34,8 @@
 // Now we can include ll.h.
 #include <squashfuse/ll.h>
 
-#include "config.h"
-#include "ch_core.h"
-#include "ch_fuse.h"
-#include "ch_misc.h"
+#include "config.h"  // here to avoid potential clash with SquashFUSE config.h
+#include "all.h"
 
 
 /** Types **/
@@ -121,8 +118,7 @@ void sq_fork(struct container *c)
 
    // Default mount point?
    if (c->newroot == NULL) {
-      char *subdir;
-      T_ (asprintf(&subdir, "/%s.ch/mnt", username) > 0);
+      char *subdir = asprintf_ch("/%s.ch/mnt", username);
       c->newroot = cat("/var/tmp", subdir);
       VERBOSE("using default mount point: %s", c->newroot);
       mkdirs("/var/tmp", subdir, NULL, NULL);
@@ -130,19 +126,18 @@ void sq_fork(struct container *c)
 
    // Verify mount point exists and is a directory. (SquashFS file path
    // already checked in img_type_get().)
-   Zf (stat(c->newroot, &st), "can't stat mount point: %s", c->newroot);
-   Te (S_ISDIR(st.st_mode), "not a directory: %s", c->newroot);
+   Zfe (stat(c->newroot, &st), "can't stat mount point: %s", c->newroot);
+   Tf_ (S_ISDIR(st.st_mode), "not a directory: %s", c->newroot);
 
    // Mount SquashFS. Use PR_SET_NO_NEW_PRIVS to actively reject running
    // fusermount3(1) setuid, even if it’s installed that way.
-   Zf (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "can't set no_new_privs");
+   Zfe (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "can't set no_new_privs");
    sq_mount(c->img_ref, c->newroot);
 
    // Now that the filesystem is mounted, we can fork without race condition.
    // The child returns to caller and runs the user command. When that exits,
    // the parent gets SIGCHLD.
-   pid_child = fork();
-   Tf (pid_child >= 0, "can't fork");
+   pid_child = fork_ch();
    if (pid_child > 0)  // parent (child does nothing here)
       exit(sq_loop());
 }
@@ -163,14 +158,14 @@ int sq_loop(void)
    // [2]: https://man7.org/linux/man-pages/man2/signal.2.html
    // [3]: https://stackoverflow.com/a/8918597
    fin.sa_handler = sq_done_request;
-   Z_ (sigemptyset(&fin.sa_mask));  // block no other signals during handling
+   Z__ (sigemptyset(&fin.sa_mask));  // block no other signals during handling
    fin.sa_flags = SA_NOCLDSTOP;     // only SIGCHLD on child exit
    ign.sa_handler = SIG_IGN;
-   Z_ (sigaction(SIGCHLD, &fin, NULL));  // user command exits
-   Z_ (sigaction(SIGHUP,  &ign, NULL));  // terminal/session terminated
-   Z_ (sigaction(SIGINT,  &ign, NULL));  // Control-C
-   Z_ (sigaction(SIGPIPE, &ign, NULL));  // broken pipe; we don't use pipes
-   Z_ (sigaction(SIGTERM, &fin, NULL));  // somebody asked us to exit
+   Z__ (sigaction(SIGCHLD, &fin, NULL));  // user command exits
+   Z__ (sigaction(SIGHUP,  &ign, NULL));  // terminal/session terminated
+   Z__ (sigaction(SIGINT,  &ign, NULL));  // Control-C
+   Z__ (sigaction(SIGPIPE, &ign, NULL));  // broken pipe; we don't use pipes
+   Z__ (sigaction(SIGTERM, &fin, NULL));  // somebody asked us to exit
 
    // Run the FUSE loop, which services FUSE requests until sq_done_request()
    // is invoked by a signal and tells it to stop, or someone unmounts the
@@ -182,15 +177,15 @@ int sq_loop(void)
    looped = fuse_session_loop(sq.chan->session);
    if (looped < 0) {
       errno = -looped;  // restore encoded errno so our logging finds it
-      Tf (0, "FUSE session failed");
+      Tfe (0, "FUSE session failed");
    }
    VERBOSE("FUSE loop terminated successfully");
 
    // Clean up zombie child if exit signal was SIGCHLD.
    if (!sigchld_received)
-      exit_code = EXIT_SQUASH;
+      exit_code = EXIT_ERR_SQUASH;
    else {
-      Tf (wait(&child_status) >= 0, "can't wait for child");
+      Tfe (wait(&child_status) >= 0, "can't wait for child");
       if (WIFEXITED(child_status)) {
          exit_code = WEXITSTATUS(child_status);
          VERBOSE("child terminated normally with exit code %d", exit_code);
@@ -204,7 +199,7 @@ int sq_loop(void)
          // [1]: https://codereview.stackexchange.com/a/109349
          // [2]: https://man7.org/linux/man-pages/man2/wait.2.html
          exit_code = 128 + WTERMSIG(child_status);
-         VERBOSE("child terminated by signal %d", WTERMSIG(child_status))
+         WARNING("child terminated by signal %d", WTERMSIG(child_status));
       }
    }
 
@@ -229,10 +224,10 @@ void sq_mount(const char *img_path, char *mountpt)
    struct fuse_args mount_args = FUSE_ARGS_INIT(mount_argc, mount_argv);
 
    sq.mountpt = mountpt;
-   T_ (sq.chan = malloc(sizeof(sqfs_ll_chan)));
+   sq.chan = malloc_ch(sizeof(sqfs_ll_chan), true);
 
    sq.ll = sqfs_ll_open(img_path, 0);
-   Te (sq.ll != NULL, "can't open SquashFS: %s; try ch-run -vv?", img_path);
+   Tf_ (sq.ll != NULL, "can't open SquashFS: %s; try ch-run -vv?", img_path);
 
    // sqfs_ll_mount() is squirrely for a couple reasons:
    //
@@ -254,7 +249,7 @@ void sq_mount(const char *img_path, char *mountpt)
                                    &OPS, sizeof(OPS), sq.ll)) {
          break;  // success
       } else if (i <= 0) {
-         FATAL(0, "too many FUSE errors; giving up");
+         FATAL(1, "too many FUSE errors; giving up");
       } else {
          WARNING("FUSE error mounting SquashFS; will retry");
          sleep(1);

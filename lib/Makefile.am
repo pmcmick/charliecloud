@@ -12,6 +12,7 @@ dist_mylib_DATA = base.sh \
                   filesystem.py \
                   force.py \
                   image.py \
+                  irtree.py \
                   misc.py \
                   modify.py \
                   pull.py \

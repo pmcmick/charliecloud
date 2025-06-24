@@ -1,5 +1,38 @@
 load ../common
 
+# Notes re. the public repository pull:
+#
+#   1. Each repository is in a separate test because sometimes they get stuck
+#      and it’s nice to see which repo is at fault.
+#
+#   2. These images are selected to be official-ish and small. My rough goal is
+#      to keep them under 10MiB uncompressed, but this isn’t working great. It
+#      may be worth our while to upload some small test images to these places.
+#
+#   3. Repositories not tested (yet?):
+#
+#      a. Harbor (issue #899): Has a demo repo (https://demo.goharbor.io) that
+#         you can make an account on, but I couldn’t find a public repo, and
+#         the demo repo gets reset every two days.
+#
+#   2. b. Docker registry container (https://hub.docker.com/_/registry): Would
+#         need to set up an instance.
+#
+#      c. Amazon public repo (issue #901,
+#         https://aws.amazon.com/blogs/containers/advice-for-customers-dealing-with-docker-hub-rate-limits-and-a-coming-soon-announcement/):
+#         Does not exist yet; coming “within weeks” of 2020-11-02.
+#
+#      d. Microsoft Azure registry [1] (issue #902): I could not find any
+#         public images. It seems that public pull is “currently a preview
+#         feature” as of 2020-11-06 [2].
+#
+#         [1]: https://azure.microsoft.com/en-us/services/container-registry
+#         [2]: https://docs.microsoft.com/en-us/azure/container-registry/container-registry-faq#how-do-i-enable-anonymous-pull-access
+#
+#      e. JFrog / Artifactory (https://jfrog.com/container-registry/): Could
+#         not find any public registry.
+
+
 setup () {
     scope standard
     [[ $CH_TEST_BUILDER = ch-image ]] || skip 'ch-image only'
@@ -23,6 +56,20 @@ image_ref_parse () {
         exit 1
     fi
     diff -u -I '^hint: https://' -I '^trace:' - <(echo "$out")
+}
+
+public_repos_ok () {
+    if [[ -n $CH_REGY_DEFAULT_HOST ]]; then
+        skip 'default registry host set'  # avoid Docker Hub
+    fi
+    # Verify we can reach the public WWW, except on CI, where we insist these
+    # should work.
+    if [[ -z $CI ]]; then
+        # Check actual web access rather than ping because the latter can fail
+        # in weird ways for some VMs.
+           wget -nv -T3 --method=HEAD https://www.google.com/ \
+        || skip 'no web access'
+    fi
 }
 
 @test 'image ref parsing' {
@@ -273,71 +320,49 @@ EOF
     rm -Rf --one-file-system "$storage"
 }
 
-@test 'pull from public repos' {
-    if [[ -n $CH_REGY_DEFAULT_HOST ]]; then
-        skip 'default registry host set'  # avoid Docker Hub
-    fi
-    if [[ -z $CI ]]; then
-        # Verify we can reach the public internet, except on CI, where we
-        # insist this should work.
-        ping -c3 8.8.8.8 || skip "can't ping 8.8.8.8"
-    fi
-
-    # These images are selected to be official-ish and small. My rough goal is
-    # to keep them under 10MiB uncompressed, but this isn’t working great. It
-    # may be worth our while to upload some small test images to these places.
-
-    # Docker Hub: https://hub.docker.com/_/alpine
+@test 'pull from public repo: Docker Hub' {
+    public_repos_ok
     ch-image pull registry-1.docker.io/library/alpine:3.17
+}
 
-    # quay.io: https://quay.io/repository/quay/busybox
-    ch-image pull quay.io/quay/busybox:latest
+@test 'pull from public repo: quay.io' {
+    # https://quay.io/repository/lib/hello-world
+    public_repos_ok
+    ch-image pull quay.io/lib/hello-world:latest
+}
 
-    # gitlab.com: https://gitlab.com/pages/hugo
-    # FIXME: 50 MiB, try to do better; seems to be the slowest repo.
-    ch-image pull registry.gitlab.com/pages/hugo:latest
+@test 'pull from public repo: gitlab.com' {
+    # https://gitlab.com/charliecloud/main/container_registry/8720624
+    public_repos_ok
+    ch-image pull registry.gitlab.com/charliecloud/main/ci_hello
+}
 
-    # Google Container Registry:
+@test 'pull from public repo: gcr.io' {
     # https://console.cloud.google.com/gcr/images/google-containers/GLOBAL
     # FIXME: “latest” tags do not work, but they do in Docker (issue #896)
     # FIXME: arch-aware pull does not work either (issue #1100)
+    public_repos_ok
     ch-image pull --arch=yolo gcr.io/google-containers/busybox:1.27
+}
 
-    # nVidia NGC: https://ngc.nvidia.com
-    # FIXME: 96 MiB unpacked; also kind of slow
-    # Note: Can’t pull this image with LC_ALL=C under Python 3.6 (issue #970).
-    ch-image pull nvcr.io/hpc/foldingathome/fah-gpu:7.6.21
+@test 'pull from public repo: nVidia NGC' {
+    # https://catalog.ngc.nvidia.com/orgs/nvidia/teams/doca/containers/dpf_containers
+    public_repos_ok
+    ch-image pull nvcr.io/nvidia/doca/dpf_containers:1.0.2-ubuntu22.04-distroless
+}
 
-    # Red Hat registry: https://catalog.redhat.com/software/containers/explore
-    # FIXME: 77 MiB unpacked, should find a smaller public image
-    ch-image pull registry.access.redhat.com/ubi7/ubi-minimal:latest
+@test 'pull from public repo: catalog.redhat.com' {
+    # https://catalog.redhat.com/software/containers/ubi10-minimal/66f16af45db83414cddcfc99
+    public_repos_ok
+    ch-image pull registry.access.redhat.com/ubi10-minimal
+}
 
-    # Microsoft Container Registry:
+@test 'pull from public repo: mcr.microsoft.com' {
     # https://github.com/microsoft/containerregistry
-    ch-image pull mcr.microsoft.com/mcr/hello-world:latest
-
-    # Things not here (yet?):
-    #
-    # 1. Harbor (issue #899): Has a demo repo (https://demo.goharbor.io) that
-    #    you can make an account on, but I couldn’t find a public repo, and
-    #    the demo repo gets reset every two days.
-    #
-    # 2. Docker registry container (https://hub.docker.com/_/registry): Would
-    #    need to set up an instance.
-    #
-    # 3. Amazon public repo (issue #901,
-    #    https://aws.amazon.com/blogs/containers/advice-for-customers-dealing-with-docker-hub-rate-limits-and-a-coming-soon-announcement/):
-    #    Does not exist yet; coming “within weeks” of 2020-11-02.
-    #
-    # 4. Microsoft Azure registry [1] (issue #902): I could not find any
-    #    public images. It seems that public pull is “currently a preview
-    #    feature” as of 2020-11-06 [2].
-    #
-    #    [1]: https://azure.microsoft.com/en-us/services/container-registry
-    #    [2]: https://docs.microsoft.com/en-us/azure/container-registry/container-registry-faq#how-do-i-enable-anonymous-pull-access
-    #
-    # 5. JFrog / Artifactory (https://jfrog.com/container-registry/): Could
-    #    not find any public registry.
+    # https://mcr.microsoft.com/en-us/artifact/mar/mcr/hello-world
+    # Note: MS doesn’t seem to have any arch-aware images at all?
+    public_repos_ok
+    ch-image pull --arch=yolo mcr.microsoft.com/mcr/hello-world:latest
 }
 
 @test 'pull image with metadata' {

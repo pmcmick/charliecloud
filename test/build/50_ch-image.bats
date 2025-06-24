@@ -980,7 +980,30 @@ EOF
     [[ $output = *'PWD=/bar/baz'* ]]
 }
 
+@test "Dockerfile parsing speed" {  # issues #1503 and #2008
+    df=$BATS_TMPDIR/slow.df
+
+    cat > "$df" <<'EOF'
+FROM debian:11.5
+RUN echo $(  echo hello \
+                         | cat )
+EOF
+
+    run /bin/time -f 'user=%e' \
+        ch-image build --parse-only -t tmpimg -f "$df" "$BATS_TMPDIR"
+    echo "$output"
+    [[ $status -eq 0 ]]
+    # elapsed time must be ≤ one second; bc(1) for floating point comparison
+    elapsed=$(echo "$output" | sed -En 's/^user=([0-9.]+)$/\1/p')
+    echo "$elapsed"
+    [[ $(echo "$elapsed <= 1.0" | bc) = '1' ]]
+}
+
 @test "ch-image modify" {
+
+  # FIXME: work around issue #2006
+  rm -Rf --one-file-system "$CH_IMAGE_STORAGE"/img/alpine+3.17
+  ch-image pull alpine:3.17
 
   # -c success, echo
   run ch-image modify -c "echo foo" -c "echo bar" -- alpine:3.17 tmpimg
@@ -1013,12 +1036,12 @@ EOF
   # -c fail
   run ch-image modify -c 'echo foo' -- alpine:3.17 alpine:3.17
   echo "$output"
-  [[ $status -eq 1 ]]
+  [[ $status -ne 0 ]]
   [[ $output = *'output must be different from source image'* ]]
 
   # non-existent shell
   run ch-image modify -i -S "doesnotexist" -- alpine:3.17 tmpimg
   echo "$output"
-  [[ $status -eq 1 ]]
-  [[ $output = *"can't run shell:"* ]]
+  [[ $status -ne 0 ]]
+  [[ $output = *'can'?'t run shell:'* ]]
 }

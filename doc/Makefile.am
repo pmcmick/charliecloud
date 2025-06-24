@@ -22,6 +22,7 @@ EXTRA_DIST = \
 _loc.rst \
 best_practices.rst \
 bugs.rst \
+cdi-nvidia.json \
 charliecloud.rst \
 ch-checkns.rst \
 ch-completion.bash.rst \

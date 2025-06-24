@@ -1,7 +1,8 @@
 # ch-test-scope: standard
-FROM debian:bullseye
+FROM debian:bookworm
 
 ARG DEBIAN_FRONTEND=noninteractive
+# install an arbitrary package
 RUN apt-get update \
- && apt-get install -y --no-install-recommends apt-utils \
+ && apt-get install -y --no-install-recommends bc \
  && rm -rf /var/lib/apt/lists/*

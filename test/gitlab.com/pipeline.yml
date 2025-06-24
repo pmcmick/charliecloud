@@ -1,20 +1,21 @@
-stages:
-  - bootstrap    # set up container images for CI
-  - ch           # actual CI
-  - downstream   # run dependent pipelines in other projects
-
 variables:
   # https://docs.gitlab.com/runner/configuration/feature-flags.html
   FF_DISABLE_UMASK_FOR_DOCKER_EXECUTOR: true      # fix permissions
   FF_SCRIPT_SECTIONS: true                        # tidier logs?
   FF_TIMESTAMPS: true                             # timestamps on log lines
   FF_USE_FASTZIP: true                            # faster archive creation
+  # CI configuration (deliberately not converted to inputs; see #1997)
   CH_PIPELINE_MODE:
     description: "Pipeline mode to use."
     value: ci
     options:
       - ci
       - daily
+  # our environment variables
+  CH_IMAGE_STORAGE: /var/tmp/stg
+  CH_TEST_IMGDIR: /var/tmp/img
+  CH_TEST_TARDIR: /var/tmp/pck
+  LC_ALL: C                           # boring and consistent
 
 workflow:
   name: "$CI_PIPELINE_SOURCE/$CI_COMMIT_BRANCH$CI_MERGE_REQUEST_IID/$CH_PIPELINE_MODE $CI_COMMIT_SHORT_SHA $CI_COMMIT_TITLE"
@@ -24,42 +25,43 @@ workflow:
       when: never
     - when: always
 
-# We cannot use “rules” in “default”. Therefore, every job should use exactly
-# one of these anchors.
-.when-ci: &when-ci
-  rules:
-    - if: $CH_PIPELINE_MODE == "ci"
-      when: always
-.when-ci-main: &when-ci-main
-  # This anchor is to trigger downstream pipelines that use the main branch.
-  # It runs for any of (a) manually triggered pipelines, (b) pushes to main,
-  # and (c) MR pushes if the MR is labelled “ci-downstream”. Triggering the
-  # downstream pipelines when they shouldn’t be should have no effect other
-  # than wasting resources.
-  rules:
-    - if:    $CI_PIPELINE_SOURCE == "web"
-          || (    $CH_PIPELINE_MODE == "ci"
-               && (    $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
-                    || $CI_MERGE_REQUEST_LABELS =~ /ci-downstream/ ) )
-      when: always
-.when-daily: &when-daily
-  rules:
-    - if: $CH_PIPELINE_MODE == "daily"
-      when: always
-.when-always: &when-always
-  rules:
-    - when: always
-
 default:
   # Use an image tagged with the branch name because “:latest” is not
   # well-defined if multiple branches are open (see issue #1981).
   image: $CI_REGISTRY_IMAGE/ci_debian:$CI_COMMIT_REF_NAME
-  artifacts:
-    expire_in: 1 week
-    name: ${CI_JOB_NAME}_${CI_COMMIT_SHORT_SHA}
+  tags: [saas-linux-medium-$ci_arch]
+  # DNS hiccups seem fairly common; this retries the job if that (or some
+  # other failure that’s not our fault) happens.
+  retry:
+    max: 2
+    when: runner_system_failure
   before_script:
-    - export LC_ALL=C  # boring and consistent
-    - ./test/gitlab.com/info.sh
+    # “variables” keyword does not seem to expand $PATH correctly, the main
+    # symptom being that docker(1) can’t be found in ci-images.
+    - export PATH=$PATH:$CI_PROJECT_DIR/test/gitlab.com
+    - |
+      if [[ $ci_prefix ]]; then
+          export PATH=$(cd $ci_prefix && pwd)/bin:$PATH
+      else
+          export PATH=$PWD/bin:$PATH
+      fi
+    # Mount a generous tmpfs to put our image builder crap in.
+    #- if [[ $(id -u) -ne 0 ]]; alias mount='sudo mount'; fi
+    #- mount -t tmpfs -o size=50% weirdal /var/tmp
+    # Print various useful information about the job.
+    - info.sh
+
+# We cannot use these keywords in “default”. Therefore,
+# every job must either specify them or extend this job.
+.test:
+  artifacts:
+    when: always
+    name: ${CI_JOB_NAME}-${ci_arch}_${CI_COMMIT_SHORT_SHA}
+    expire_in: 1 week
+    untracked: true
+  rules:
+    - if: $CH_PIPELINE_MODE == "ci"
+      when: on_success
 
 ci-images:
   # Build the images used for the rest of the pipeline, if needed [1]. Notes:
@@ -72,15 +74,16 @@ ci-images:
   # 2. We enable TLS, which also seems unnecessary but the docs encourage it
   #    and the Docker daemon yells if you don’t.
   #
+  # 3. Build sequentially so images can chain, but WARNING: Dockerfiles can
+  #    only be based on an image in this directory if it is lexially prior.
+  #
   # [1]: https://docs.gitlab.com/ee/ci/docker/using_docker_build.html
-  stage: bootstrap
   image: docker:27-cli       # client tools only?
-  <<: *when-always
-  tags: ["saas-linux-medium-${ci_arch}"]
+  rules:
+    - when: on_success
   parallel:
     matrix:
       - ci_arch: [amd64]
-        ci_distro: [debian]
   variables:
     # DOCKER_HOST set automatically
     DOCKER_TLS_CERTDIR: "/certs"
@@ -90,12 +93,14 @@ ci-images:
   script:
     -   echo "$CI_REGISTRY_PASSWORD"
       | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
-    - ./test/gitlab.com/build-images $ci_distro $CI_COMMIT_REF_NAME
+    - build-images $CI_COMMIT_REF_NAME test/gitlab.com/*.df
 
 review-nag:
-  stage: ch
-  <<: *when-daily
   tags: [saas-linux-small-amd64]
+  needs: [ci-images]
+  rules:
+    - if: $CH_PIPELINE_MODE == "daily"
+      when: on_success
   script: |
     test/gitlab.com/reviews-email --to   $CH_DLQ_TO \
                                   --from $CH_DLQ_FROM \
@@ -105,40 +110,157 @@ review-nag:
                                   --pass $CH_DLQ_PASS
 
 loc:
-  stage: ch
-  <<: *when-ci
   tags: [saas-linux-small-amd64]
+  needs: [ci-images]
+  extends: .test
   script:
     - misc/loc
 
-test:
-  stage: ch
-  <<: *when-ci
-  tags: ["saas-linux-medium-${ci_arch}"]
+# Build and install Charliecloud.
+build:
+  extends: .test
+  needs: [ci-images]
   parallel:
     matrix:
-      # Core tests with everything turned on.
-      - CH_TEST_BUILDER: [ch-image]
-        CH_IMAGE_CACHE: [enabled]
-        CH_TEST_PACK_FMT: [squash-mount, squash-unpack, tar-unpack]
-        ci_arch: [amd64]
-        ci_distro: [debian]
-        ci_sudo: [sudo_yes]
-  artifacts:
-    when: always
-    untracked: true
+      - ci_arch: [amd64]
   script:
-    # Set up a tmpfs to hold the storage directory (to make it all faster).
-    - sudo mount -t tmpfs tmpfs /mnt
-    # Run the tests
-    - test/gitlab.com/testjob.bash
-    # Move target directory into Git WD so it’s included in the artifact.
-    - sudo mv /ch .
+    - mkdir _ci
+    - install.bash . _ci/from-git
+    - mkdir _ci/src-tar
+    - tar -C _ci/src-tar --strip=1 -xf charliecloud-*.tar.gz
+    - install.bash _ci/src-tar _ci/from-tar
+
+# Heat up the build cache for the cacheful ch-image modes.
+cache-heat:
+  extends: .test
+  needs: [build]
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+  script:
+    - ch-test build-images
+    - cache.bash save --no-pack
+
+# Lighter testing for all other modes.
+no-cache:
+  extends: .test
+  needs: [build]
+  variables:
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: disabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        CH_TEST_BUILDER: [ch-image]
+  script:
+    - ch-test all
+
+# Heavier testing for cacheful ch-image modes (though still standard scope).
+cacheful:
+  extends: .test
+  needs: [cache-heat]
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_IMAGE_CACHE: enabled
+    ci_sudo: sudo_yes
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_prefix:
+          - .
+          - _ci/from-git
+          - _ci/src-tar
+          - _ci/from-tar
+        CH_TEST_PACK_FMT: [squash-mount]
+      - ci_arch: [amd64]
+        ci_prefix: [.]
+        CH_TEST_PACK_FMT: [squash-unpack, tar-unpack]
+  script:
+    - cache.bash restore cache-heat
+    # validate config
+    - ch-test --is-pedantic all
+    - if [[ -n $ci_sudo ]]; then ch-test --is-sudo all; fi
+    # run test suite
+    - ch-test all
+    - |
+      [[ $(cat "/tmp/ch-test.tmp.$(id -un)/rootemu") = no ]]
+    # done
+    - |
+      if [[    $CH_TEST_PACK_FMT = squash-mount \
+            && $ci_prefix = . ]]; then
+          cache.bash save
+      fi
+
+# rootemu tests are rather lengthy by themselves
+# FIXME: just skip for now
+#rootemu:
+#  extends: .test
+#  needs: [cacheful]
+#  variables:
+#    ci_sudo: sudo_yes
+#    CH_TEST_BUILDER: ch-image
+#    CH_TEST_PACK_FMT: squash-mount
+#    CH_IMAGE_CACHE: enabled
+#  parallel:
+#    matrix:
+#      - ci_arch: [amd64]
+#  script:
+#    - cache.bash restore cacheful
+#    - ch-test rootemu
+#    - |
+#      [[ $(cat "/tmp/ch-test.tmp.$(id -un)/rootemu") = yes ]]
+
+# nVidia GPU tests.
+# Note: no ARM nVidia runners as of 2025-05-30.
+gpu-nvidia:
+  extends: .test
+  needs:  # depend on only one member of prior matrix job
+    - job: cacheful
+      parallel:
+        matrix:
+          - ci_arch: amd64
+            ci_prefix: .
+            CH_TEST_PACK_FMT: squash-mount
+  image: $CI_REGISTRY_IMAGE/ci_nvidia:$CI_COMMIT_REF_NAME
+  tags: [saas-linux-medium-amd64-gpu-standard]
+  variables:
+    ci_arch: amd64
+    ci_sudo: sudo_yes
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  script:
+    - ls -lhR /usr/local/nvidia
+    - cat /proc/driver/nvidia/version
+    - sudo ldconfig
+    - nvidia-smi
+    - nvidia-ctk --version
+    - cache.bash restore cacheful
+    - ls -lh /var/tmp
+    - ls -lh /var/tmp/pck
+    - ch-image build -f examples/Dockerfile.nvidia examples
+    - ch-convert nvidia $CH_TEST_TARDIR/nvidia.sqfs
+    - mkdir $CH_TEST_IMGDIR
+    - ln -s $CH_TEST_TARDIR/debian_12ch.sqfs $CH_TEST_IMGDIR/debian_12ch
+    - ln -s $CH_TEST_TARDIR/nvidia.sqfs $CH_TEST_IMGDIR/nvidia
+    - ch-test --scope full -f test/run/cdi.bats
 
 website:
   # Re-deploy the website by triggering a pipeline in the website project,
-  # i.e. https://gitlab.com/charliecloud/website.
-  stage: downstream
-  <<: *when-ci-main
+  # i.e. https://gitlab.com/charliecloud/website. It runs for any of
+  # (a) manually triggered pipelines, (b) pushes to main, and (c) MR pushes if
+  # the MR is labelled “ci-downstream”. Triggering the downstream pipelines
+  # when they shouldn’t be should have no effect other than wasting resources.
+  needs: [cacheful, gpu-nvidia]
+  rules:
+    - if:    $CI_PIPELINE_SOURCE == "web"
+          || (    $CH_PIPELINE_MODE == "ci"
+               && (    $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
+                    || $CI_MERGE_REQUEST_LABELS =~ /ci-downstream/ ) )
+      when: always
   trigger:
     project: charliecloud/website

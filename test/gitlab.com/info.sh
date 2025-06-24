@@ -30,7 +30,7 @@ grep -E '^(NAME|VERSION)=' /etc/os-release
 uname -srvm
 nproc
 free -m
-df -h
+findmnt --df --all || df -h
 
 # What time and timezone is it?
 date +'%c %Z'

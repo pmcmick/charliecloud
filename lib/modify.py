@@ -89,21 +89,29 @@ def main(cli_):
    if (mode == Modify_Mode.INTERACTIVE):
       # Interactive case
 
-      # Generate “fake” SID for build cache. We do this because we can’t compute
-      # an SID, but we still want to make sure that it’s unique enough that
-      # we’re unlikely to run into a collision.
+      # Generate “fake” SID for build cache. We do this because we can’t
+      # compute an SID, but we still want to make sure that it’s unique enough
+      # that we’re unlikely to run into a collision.
       fake_sid = uuid.uuid4()
       out_image.unpack_clear()
       out_image.copy_unpacked(src_image)
       bu.cache.worktree_adopt(out_image, src_image.ref.for_path)
       bu.cache.ready(out_image)
       bu.cache.branch_nocheckout(src_image.ref, out_image.ref)
-      foo = subprocess.run([ch.CH_BIN + "/ch-run", "--unsafe", "-w"]
-                            + sum([["-b", i] for i in cli.bind], [])
-                            + [str(out_image.ref), "--", cli.shell])
-      if (foo.returncode == ch.Ch_Run_Retcode.EXIT_CMD.value):
-         # FIXME: Write a better error message?
-         ch.FATAL("can't run shell: %s" % cli.shell)
+      cp = ch.cmd_simple(  [ch.CH_BIN + "/ch-run", "--unsafe", "-w"]
+                         + sum([["-b", i] for i in cli.bind], [])
+                         + [str(out_image.ref), "--", cli.shell])
+      try:
+         xt = ch.Run_Exit(cp.returncode)
+         if (xt == ch.Run_Exit.OK):
+            pass
+         elif (xt == ch.Run_Exit.ERR_CMD):
+            ch.FATAL("can’t run shell: %s" % cli.shell)
+         else:
+            raise ValueError()  # YOLO
+      except ValueError:
+         ch.WARNING("interactive session exited with %d; committing anyway"
+                    % cp.returncode)
       ch.VERBOSE("using SID %s" % fake_sid)
       # FIXME: metadata history stuff? See misc.import_.
       if (out_image.metadata["history"] == []):

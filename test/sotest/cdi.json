@@ -1,0 +1,87 @@
+{
+   "cdiVersion": "0.8.0",
+   "kind": "weird/al",
+   "annotations": {
+      "note": "This is an example CDI spec for Charliecloud testing. It tries to be reasonably complete, including things that Charliecloud will ignore, with the exception of the intelRdt stuff, which seems overly vendor-specific."
+   },
+   "devices": [
+      {
+         "name": "foo",
+         "annotations": {
+            "note": "Charliecloud should ignore everything in ‘devices’."
+         },
+         "containerEdits": {
+            "env": [ "DEV_FOO=foo" ],
+            "deviceNodes": [
+               { "path": "/dev/foo0" },
+               { "path": "/dev/foo1" }
+            ],
+            "mounts": [
+               { "hostPath": "/foo/bar",
+                 "containerPath": "/bar/foo",
+                 "type": "none",
+                 "options": [ "ro", "bind" ] }
+            ],
+            "hooks": [
+               { "hookName": "startContainer",
+                 "path": "/bin/false",
+                 "args": [ "foo", "bar" ],
+                 "env": [ "DEV_FOO_HOOK=foo" ],
+                 "timeout": 8675309 }
+            ],
+            "additionalGids": [ 8, 6, 7 ]
+         }
+      }
+   ],
+   "containerEdits": {
+      "env": [ "CE_FOO=foo" ],
+      "deviceNodes": [ { "path": "/dev/bar" } ],
+      "hooks": [
+         {
+            "hookName":  "createContainer",
+            "path":      "ignored",
+            "args":      [ "nvidia-cdi-hook",
+                           "update-ldcache",
+                           "--folder", "/usr/lib" ]
+         },
+         {
+            "hookName":  "createContainer",
+            "path":      "ignored",
+            "args":      [ "nvidia-ctk",
+                           "hook",
+                           "create-symlinks",
+                           "--link", "foo", "bar" ]
+         },
+         {
+            "hookName":  "createContainer",
+            "path":      "ignored",
+            "args":      [ "unknown-hook" ]
+         }
+      ],
+      "mounts": [
+         {
+            "hostPath":       "bin/sotest",
+            "containerPath":  "/usr/bin/sotest",
+            "type":           "none",
+            "options":        [ "ro",
+                                "nosuid",
+                                "nodev",
+                                "bind" ]
+         },
+         {
+            "hostPath":       "lib/libsotest.so.1.0",
+            "containerPath":  "/usr/lib/libsotest.so.1.0",
+            "options":        [ "bind" ]
+         },
+         {
+            "hostPath":       "lib/libfabric/libsotest-fi.so",
+            "containerPath":  "/usr/lib/libfabric/libsotest.so.1.0",
+            "options":        [ "bind" ]
+         },
+         {
+            "hostPath":       "/dev/sda",
+            "containerPath":  "/mnt/sda"
+         }
+      ]
+   }
+}

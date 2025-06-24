@@ -6,31 +6,35 @@
 
 . "$(dirname "$0")"/base.bash
 
-prefox=$(realpath "$2")  # I like this typo and rolling with it. 😂
+prefox=$(realpath "$2")  # I like this typo and am rolling with it. 😂
 cd "$1" || exit 1        # satisfy ShellCheck
 
 
 # Configure.
 
 if [[ $CH_TEST_PACK_FMT = squash-mount ]]; then
-    libsquashfuse=yes
+    squashfuse=yes
 else
-    libsquashfuse=no
+    squashfuse=no
 fi
 
-./configure --prefix="$prefox" --with-libsquashfuse=$libsquashfuse
+if [[ ! -f ./configure ]]; then
+    ./autogen.sh
+fi
+
+./configure --prefix="$prefox" --with-squashfuse=$squashfuse
 
 
 # Validate configure output.
 
 clrequire 'documentation: yes'
 
+clrequire 'garbage collection: yes'
+clrequire 'JSON features: yes'
+
 if [[ $CH_TEST_BUILDER = ch-image ]]; then
     clrequire 'with ch-image(1): yes'
 fi
-
-clrequire 'recommended tests, tar-unpack mode: yes'
-clrequire 'recommended tests, squash-unpack mode: yes'
 
 if [[ $CH_TEST_PACK_FMT = squash-mount ]]; then
     clrequire 'recommended tests, squash-mount mode: yes'
@@ -44,6 +48,9 @@ if [[ $CH_TEST_BUILDER = ch-image ]]; then
     clrequire '"lark" module ... bundled'
     test -f ./lib/lark/lark.py
 fi
+
+clrequire 'recommended tests, tar-unpack mode: yes'
+clrequire 'recommended tests, squash-unpack mode: yes'
 
 
 # Build.

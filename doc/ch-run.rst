@@ -17,12 +17,12 @@ Synopsis
 Description
 ===========
 
-Run command :code:`COMMAND` in a fully unprivileged Charliecloud container using
-the image specified by :code:`IMAGE`, which can be: (1) a path to a directory,
-(2) the name of an image in :code:`ch-image` storage (e.g.
-:code:`example.com:5050/foo`) or, if the proper support is enabled, a SquashFS
-archive. :code:`ch-run` does not use any setuid or setcap helpers, even for
-mounting SquashFS images with FUSE.
+Run command :code:`COMMAND` in a fully unprivileged Charliecloud container
+using the image specified by :code:`IMAGE`, which can be: (1) a path to a
+directory, (2) the name of an image in :code:`ch-image` storage (e.g.
+:code:`example.com:5050/foo`) or, if the proper support is enabled, (3) a
+SquashFS archive. :code:`ch-run` does not use any setuid or setcap helpers,
+even when mounting SquashFS images with FUSE.
 
   :code:`-b`, :code:`--bind=SRC[:DST]`
     Bind-mount :code:`SRC` at guest :code:`DST`. The default destination if
@@ -56,19 +56,57 @@ mounting SquashFS images with FUSE.
   :code:`-c`, :code:`--cd=DIR`
     Initial working directory in container.
 
+  :code:`-d`, :code:`--cdi[=KIND]`
+    Inject CDI resources. If :code:`KIND` ends with :code:`.json`, it is
+    interpreted as a path to a JSON resource file, and all resources in that
+    file are injected. Any other non-empty :code:`KIND` is a CDI resource
+    kind, e.g. :code:`--cdi=nvidia.com/gpu`; resource files in the CDI search
+    path (see :code:`--cdi-dirs` below) are searched. (The device name no-op
+    wildcard :code:`all` can be included, e.g.
+    :code:`--cdi=nvidia.com/gpu=all`, for compatibility.) If :code:`KIND` is
+    omitted, inject all known CDI resources. Implies :code:`--write-fake` so
+    the container image can be written.
+
+  :code:`--cdi-dirs=PATHS`
+    Colon-separated list of directories to search for CDI JSON resource
+    specification files. Default: :code:`CH_RUN_CDI_DIRS` if set, otherwise
+    :code:`/etc/cdi:/var/run/cdi`.
+
+  :code:`--color[=WHEN]`
+    Color logging output by log level when :code:`WHEN`:
+
+       * By default, or if :code:`WHEN` is :code:`auto`, :code:`tty`,
+         :code:`if-tty`: use color if standard error is a TTY; otherwise,
+         don’t use color.
+
+       * If :code:`WHEN` is :code:`yes`, :code:`always`, or :code:`force`; or
+         if :code:`--color` is specified without an argument: always use
+         color.
+
+       * If :code:`WHEN` is :code:`no`, :code:`never`, or :code:`none`: never
+         use color.
+
+    This uses ANSI color codes without checking any terminal databases, which
+    should work on all modern terminals.
+
   :code:`--env-no-expand`
     Don’t expand variables when using :code:`--set-env`.
 
   :code:`--feature=FEAT`
     If feature :code:`FEAT` is enabled, exit successfully (zero); otherwise,
-    exit unsuccessfully (non-zero). Note this just communicates the results of
-    :code:`configure` rather than testing the feature. Valid values of
+    exit unsuccessfully (non-zero). Note this just communicates the tests done
+    by :code:`configure`, rather than re-testing anything. Valid values of
     :code:`FEAT` are:
 
        * :code:`extglob`: extended globs in :code:`--unset-env`
-       * :code:`seccomp`: :code:`--seccomp` available
-       * :code:`squash`: internal SquashFUSE image mounts
+       * :code:`gc`: conservative garbage collection using :code:`libgc`
+       * :code:`json`: features that use JSON; currenly only CDI
+         (:code:`--cdi` and friends)
+       * :code:`seccomp`: root emulation with seccomp (:code:`--seccomp`)
+       * :code:`squash`: internal SquashFUSE image mounts using
+         :code:`libsquashfuse`
        * :code:`overlayfs`: unprivileged overlayfs support
+         (:code:`--write-fake`)
        * :code:`tmpfs-xattrs`: :code:`user` xattrs on tmpfs
 
   :code:`-g`, :code:`--gid=GID`
@@ -95,14 +133,13 @@ mounting SquashFS images with FUSE.
 
   :code:`-m`, :code:`--mount=DIR`
     Use :code:`DIR` for the SquashFS mount point, which must already exist. If
-    not specified, the default is :code:`/var/tmp/$USER.ch/mnt`, which *will*
-    be created if needed.
+    not specified, the default is :code:`/var/tmp/$USER.ch/mnt`, which will be
+    created if needed.
 
   :code:`--no-passwd`
-    By default, temporary :code:`/etc/passwd` and :code:`/etc/group` files are
-    created according to the UID and GID maps for the container and
-    bind-mounted into it. If this is specified, no such temporary files are
-    created and the image’s files are exposed.
+    Use the image’s :code:`/etc/passwd` and :code:`/etc/group` files. (By
+    default, temporary files are created according to the UID and GID maps for
+    the container and bind-mounted over the image’s files.)
 
   :code:`-q`, :code:`--quiet`
     Be quieter; can be repeated. Incompatible with :code:`-v`. See the
@@ -118,11 +155,6 @@ mounting SquashFS images with FUSE.
     This is intended for use by :code:`ch-image(1)` when building images; see
     that man page for a detailed discussion.
 
-  :code:`-t`, :code:`--private-tmp`
-    By default, the host’s :code:`/tmp` (or :code:`$TMPDIR` if set) is
-    bind-mounted at container :code:`/tmp`. If this is specified, a new
-    :code:`tmpfs` is mounted on the container’s :code:`/tmp` instead.
-
   :code:`--set-env`, :code:`--set-env=FILE`, :code:`--set-env=VAR=VALUE`
     Set environment variables with newline-separated file
     (:code:`/ch/environment` within the image if not specified) or on the
@@ -131,8 +163,13 @@ mounting SquashFS images with FUSE.
   :code:`--set-env0`, :code:`--set-env0=FILE`, :code:`--set-env0=VAR=VALUE`
     Like :code:`--set-env`, but file is null-byte separated.
 
+  :code:`-t`, :code:`--private-tmp`
+    Mount a new :code:`tmpfs` is mounted at the container’s :code:`/tmp`. (By
+    default, the host’s :code:`/tmp`, or :code:`$TMPDIR` if set, is
+    bind-mounted there.)
+
   :code:`-u`, :code:`--uid=UID`
-    Run as user :code:`UID` within container.
+    Run as user :code:`UID` within the container.
 
   :code:`--unsafe`
     Enable various unsafe behavior. For internal use only. Seriously, stay
@@ -147,12 +184,12 @@ mounting SquashFS images with FUSE.
 
   :code:`-w`, :code:`--write`
     Mount image read-write. By default, the image is mounted read-only. *This
-    option should be avoided for most use cases,* because (1) changing images
-    live (as opposed to prescriptively with a Dockerfile) destroys their
-    provenance and (2) SquashFS images, which is the best-practice format on
-    parallel filesystems, must be read-only. It is better to use
-    :code:`--write-fake` (for disposable data) or bind-mount host directories
-    (for retained data).
+    option should be avoided for most use cases,* because changing images
+    live, as opposed to prescriptively with a Dockerfile, destroys their
+    provenance. Also, SquashFS images, which is the best-practice format on
+    parallel filesystems, are read-only and this option is unavailable.
+    Instead, use :code:`--write-fake` for disposable small data or bind-mount
+    host directories with :code:`--bind`.
 
   :code:`-W`, :code:`--write-fake[=SIZE]`
     Overlay a writeable tmpfs on top of the image. This makes the image
@@ -163,9 +200,9 @@ mounting SquashFS images with FUSE.
     specification acceptable to :code:`tmpfs`, e.g. :code:`4m` for 4MiB or
     :code:`50%` for half of physical memory. If this option is specified
     without :code:`SIZE`, the default is :code:`12%`. Note (1) this limit is a
-    maximum — only actually stored files consume virtual memory — and
-    (2) :code:`SIZE` larger than memory can be requested without error (the
-    failure happens later if the actual contents become too large).
+    maximum rather than pre-allocated and (2) :code:`SIZE` larger than memory
+    can be requested without error (the failure happens later if the actual
+    contents become too large).
 
     This requires kernel support and there are some caveats. See section
     “:ref:`ch-run_overlay`” below for details.
@@ -173,21 +210,15 @@ mounting SquashFS images with FUSE.
   :code:`-?`, :code:`--help`
     Print help and exit.
 
-  :code:`--usage`
-    Print a short usage message and exit.
-
   :code:`-V`, :code:`--version`
     Print version and exit.
 
-**Note:** Because :code:`ch-run` is fully unprivileged, it is not possible to
-change UIDs and GIDs within the container (the relevant system calls fail). In
-particular, setuid, setgid, and setcap executables do not work. As a
-precaution, :code:`ch-run` calls :code:`prctl(PR_SET_NO_NEW_PRIVS, 1)` to
-`disable these executables
-<https://www.kernel.org/doc/Documentation/prctl/no_new_privs.txt>`_ within the
-container. This does not reduce functionality but is a "belt and suspenders"
-precaution to reduce the attack surface should bugs in these system calls or
-elsewhere arise.
+.. note::
+
+   Because :code:`ch-run` is fully unprivileged, it is not possible to change
+   UIDs and GIDs within the container (the relevant system calls fail). As a
+   corollary, setuid, setgid, and setcap executables do not change their IDs
+   or capabilities.
 
 
 Image format
@@ -345,6 +376,7 @@ Caveats:
 * Many of the arguments given to the race losers, such as the image path and
   :code:`--bind`, will be ignored in favor of what was given to the winner.
 
+
 .. _ch-run_overlay:
 
 Writeable overlay with :code:`--write-fake`
@@ -375,39 +407,251 @@ requires kernel support. Specifically:
    and thus is not helpful for unprivileged containers.)
 
 
+Using host resources with Container Device Interface (CDI)
+==========================================================
+
+:code:`ch-run` can inject host resources into a container at runtime without
+altering the underlying image. We follow `Container Device Interface (CDI)
+<https://github.com/cncf-tags/container-device-interface/blob/main/SPEC.md>`_,
+an emerging standard for such injection.
+
+Common use cases are shared libraries for proprietary hardware (e.g., nVidia
+GPUs or Cray networking) or site-specific configuration files. The resources
+must be compatible with the Linux distribution within the image, with libc
+being the most common concern.
+
+.. admonition:: TL;DR
+
+   In many cases, you just want all available resources. If your sysadmins
+   have configured your host correctly, you can just say :code:`ch-run -d` for
+   that and stop reading this section.
+
+CDI overview and vocabulary
+---------------------------
+
+A CDI *resource specification file* is a JSON file that prescribes image
+modifications made during container setup, before invoking the user command.
+While the intent of the standard is to make devices (i.e., hardware gadgets)
+available inside containers, it is quite flexible: this spec file can list
+device files, filesystem or bind mounts, environment variables, and arbitrary
+hook programs. Christopher Desiniotis gave a good talk at Container Plumbing
+Days 2024 introducing CDI (`slides
+<https://static.sched.com/hosted_files/containerplumbingdays2024/e0/CDI_%20The%20Future%20of%20Specialized%20Hardware%20in%20Containers.pdf>`_,
+`video <https://www.youtube.com/watch?v=MbWjw6AMMVs>`_).
+
+*OCI hooks*, which are arbitrary programs run during container setup, serve a
+similar purpose. In our view, CDI’s declarative approach is better, because a
+resource spec file gives a clear description of what is to be done rather than
+relying on a program that may be opaque and may make inappropriate assumptions
+(especially for :code:`ch-run`, which is not an OCI runtime).
+
+CDI does overload terminology in ways that we believe is confusing. Most
+importantly, **what we refer to here as a “resource”, meaning a collection of
+modifications (e.g., libraries to bind-mount, environment variables to set,
+hooks to run, etc.), is called a “device” by CDI.** We use “resource” to avoid
+confusion with device files (e.g. in :code:`/dev`) or physical hardware (see
+`CDI issue #246
+<https://github.com/cncf-tags/container-device-interface/issues/246>`_). Also,
+CDI refers to both the CDI standard itself as well as the JSON/YAML files
+decribing resources as “specifications” (see `CDI issue #245
+<https://github.com/cncf-tags/container-device-interface/issues/245>`_); we
+reserve “specification” or “spec” for the files and use “standard” for CDI.
+
+Here is an example resource spec file:
+
+.. literalinclude:: cdi-nvidia.json
+   :language: JSON
+
+This specifies:
+
+#. A single resource (CDI “device”) named :code:`foo`, of kind
+   :code:`nvidia.com/gpu`, comprising:
+
+   #. Two device files to be made available in the container,
+      :code:`/dev/nvidia0` and :code:`/dev/dri/card0`.
+
+   #. One symlink to create inside the container,
+      :code:`/dev/by-path/pci-0000:07:00.0-card` → :code:`../card0`.
+
+#. A set of container changes to be made once regardless of which resources
+   are selected (this example has just one resource, but real spec files
+   typically have several), comprising:
+
+   #. One environment variable to set, :code:`NVIDIA_VISIBLE_DEVICES`.
+
+   #. Two device files to be made available in the container,
+      :code:`/dev/nvidia-modeset` and :code:`/dev/nvidiactl`.
+
+   #. Three bind-mounts from the host into the container: a socket
+      (:code:`/run/nvidia-fabricmanager/socket`), executable
+      (:code:`nvidia-smi`), and shared library
+      (:code:`libcuda.so.535.161.08`).
+
+   #. One hook that updates the container’s linker cache, scanning only guest
+      directory :code:`/usr/lib/x86_64-linux-gnu`.
+
+Charliecloud’s implementation
+-----------------------------
+
+Our CDI implementation differs from others in some important ways, though we
+believe Charliecloud is still compliant. These stem from fundamental
+properties of Charliecloud that clash with CDI assumptions as well as design
+choices. This section lists the differences that should have meaningful
+implications for users.
+
+#. Host :code:`/dev` is bind-mounted into the guest (at the same path);
+   therefore, all of the host’s device files and ancillary files (e.g.,
+   symlinks under :code:`/dev`) are available in a Charliecloud container
+   regardless of CDI. For this reason:
+
+   * We ignore the :code:`devices` field and everything within it, as well as
+     :code:`containerEdits/deviceNodes`.
+
+   * Resources are only selectable by kind, not individually. See below for
+     details.
+
+#. Charliecloud is fully unprivileged; therefore, only a subset of mount
+   options are available. For this reason:
+
+   * Elements of :code:`mounts` that do not include :code:`bind` in
+     :code:`options` are skipped.
+
+   (We also haven’t yet seen any mounts in a resource file without
+   :code:`bind`.)
+
+#. We chose to interpret CDI resource files as *fully* prescriptive, rather
+   than mostly prescriptive plus hook programs. For this reason:
+
+   * Hooks (:code:`containerEdits/hooks`) are interpreted as statements
+     implemented by Charliecloud, like the rest of the resource file, rather
+     than running the actual hook program. See below for details on actual
+     hooks.
+
+   We recognize the brittleness and are monitoring the situation. However, we
+   have not yet encountered any hooks that are both useful under Charliecloud
+   and (in our view) merit an external program.
+
+#. We try hard to minimize dependencies, and any YAML resource file could be
+   easily converted to JSON (e.g., with `yq
+   <https://mikefarah.gitbook.io/yq/usage/convert>`_). Therefore,
+   :code:`ch-run` has no YAML parser. For this reason:
+
+   * Only JSON resource files are supported.
+
+#. Large numbers of bind-mounts with possibly-long names clutter listings
+   (e.g., :code:`/proc/mounts` or :code:`findmnt(1)`) and in the extreme may
+   cause functionality or performance problems. Resource specification files
+   tend to declare lots of bind-mounts; e.g. the spec for one of our
+   not-that-large systems declares 47 mounts, one per host file. For this
+   reason:
+
+   * Any given mount target may be a symlink into some collective mount point,
+     rather than an actual mount point, to reduce the number of mounts.
+
+   * Additional files and directories may appear in the container via these
+     collective mounts. However, they are in locations that should not affect
+     containerized applications, and as always filesystem permissions will be
+     enforced.
+
+#. CDI resources can set environment variables, but this only one way that
+   :code:`ch-run` can (un)set variables. For this reason:
+
+   * Environment variables are set in the order that CDI options appear on the
+     command line relative to other user-specified environment options, e.g.
+     :code:`--set-env` and :code:`--unset-env`. See
+     :ref:`ch-run_environment-variables` below for details.
+
+Hooks
+------
+
+Behavior summary
+~~~~~~~~~~~~~~~~
+
+Presently, CDI hooks fall into three categories for Charliecloud:
+
+#. **Known hooks that we need**, with behavior emulated internally (i.e,
+   :code:`ch-run` does what the hook needs, adapted for Charliecloud, rather
+   than running the hook).
+
+#. **Known hooks that we don’t need**; we ignore these quietly (i.e., logged
+   but a level hidden by default).
+
+#. **Unknown hooks.** We warn about these, because they need to be either moved
+   into one of the first to categories or actually run. (That is, we’re still
+   figuring out what’s needed for Charliecloud here.)
+
+The next two sections document known hooks.
+
+.. note::
+
+   `nVidia Container Toolkit
+   <https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/index.html>`_
+   CDI hooks can be spelled `either
+   <https://github.com/NVIDIA/nvidia-container-toolkit/issues/435>`_
+   :code:`nvidia-ctk hook` (two words) or :code:`nvidia-cdi-hook` (one word,
+   different acronym). We treat the two spellings the same.
+
+Emulated hooks
+~~~~~~~~~~~~~~
+
+#. :code:`nvidia-cdi-hook update-ldcache`. This hook updates the container’s
+   linker cache (i.e., :code:`/etc/ld.so.cache`), `notably using
+   <https://github.com/cncf-tags/container-device-interface/issues/203#issuecomment-2117628618>`_
+   the *host’s* :code:`ldconfig`. For now at least, we instead use the
+   *container’s* :code:`ldconfig`, the reasoning being that (1) the
+   container’s linker updating its own cache is lower-risk compatibility wise
+   and (2) it seems unlikely that an image would be compatible with nVidia
+   libraries and have a linker cache but no :code:`ldconfig` executable.
+
+   If the image has no :code:`ldconfig`, :code:`ch-run` exits with an error
+   and the container does not run. This indicates the assumption above is
+   false, so please report this error as a bug.
+
+Ignored hooks
+~~~~~~~~~~~~~
+
+#. :code:`nvidia-cdi-hook create-symlinks`. This creates one or more symlinks.
+   In our experience, the links created already exist in the host’s
+   :code:`/dev` or are created by :code:`ldconfig(8)`.
+
+#. :code:`nvidia-cdi-hook chmod`. This changes file permissions, but in
+   unprivileged Charliecloud containers, the invoking user will already have
+   access to all appropriate files.
+
+#. :code:`nvidia-cdi-hook enable-cuda-compat`. This is for `CUDA Forward
+   Compatibility
+   <https://docs.nvidia.com/deploy/cuda-compatibility/#forward-compatibility-support-across-major-toolkit-versions>`_,
+   which lets you use a :code:`libcuda.so` and CUDA build-time libraries that
+   are newer than the kernel module (:code:`nvidia.ko`). For example: (1) host
+   has older CUDA kernel module 10.1, (2) container built with newer 11.0,
+   (3) host has a newer :code:`libcuda.so` 11.0 from somewhere. This would let
+   us run new containers on old hosts, which seemed like a deferrable use
+   case.
+
+
+.. _ch-run_environment-variables:
+
 Environment variables
 =====================
 
-:code:`ch-run` leaves environment variables unchanged, i.e. the host
-environment is passed through unaltered, except:
+Unlike most other implementations, :code:`ch-run`’s baseline for the container
+environment is to pass through the host environment unaltered. From this
+starting point, the environment is altered in this order:
 
-* by default (:code:`--home` not specified), :code:`HOME` is set to
-  :code:`/root`, if it exists, and :code:`/` otherwise.
-* limited tweaks to avoid significant guest breakage;
-* user-set variables via :code:`--set-env`;
-* user-unset variables via :code:`--unset-env`; and
-* set :code:`CH_RUNNING`.
+#. :code:`$HOME`, :code:`$PATH`, and :code:`$TMPDIR` are adjusted to avoid
+   common breakage (see below).
 
-This section describes these features.
+#. User-specified changes are executed in the order they appear on the command
+   line (i.e., :code:`-d`/:code:`--devices`, :code:`--device`,
+   :code:`--set-env`, and :code:`--unset-env`, some of which can appear
+   multiple times).
 
-The default tweaks happen first, then :code:`--set-env` and
-:code:`--unset-env` in the order specified on the command line, and then
-:code:`CH_RUNNING`. The two options can be repeated arbitrarily many times,
-e.g. to add/remove multiple variable sets or add only some variables in a
-file.
+#. :code:`$CH_RUNNING` is set.
 
-Default behavior
-----------------
+Built-in environment changes
+----------------------------
 
-By default, :code:`ch-run` makes the following environment variable changes:
-
-:code:`$CH_RUNNING`
-  Set to :code:`Weird Al Yankovic`. While a process can figure out that it’s
-  in an unprivileged container and what namespaces are active without this
-  hint, that can be messy, and there is no way to tell that it’s a
-  *Charliecloud* container specifically. This variable makes such a test
-  simple and well-defined. (**Note:** This variable is unaffected by
-  :code:`--unset-env`.)
+Prior to user changes, i.e. can be altered by the user:
 
 :code:`$HOME`
   If :code:`--home` is specified, then your home directory is bind-mounted
@@ -418,13 +662,12 @@ By default, :code:`ch-run` makes the following environment variable changes:
   is unchanged.)
 
 :code:`$PATH`
-  Newer Linux distributions replace some root-level directories, such as
-  :code:`/bin`, with symlinks to their counterparts in :code:`/usr`.
-
-  Some of these distributions (e.g., Fedora 24) have also dropped :code:`/bin`
-  from the default :code:`$PATH`. This is a problem when the guest OS does
-  *not* have a merged :code:`/usr` (e.g., Debian 8 “Jessie”). Thus, we add
-  :code:`/bin` to :code:`$PATH` if it’s not already present.
+  We append :code:`/bin` to :code:`$PATH` if it’s not already present. This is
+  because newer Linux distributions replace some root-level directories, such
+  as :code:`/bin`, with symlinks to their counterparts in :code:`/usr`. Some
+  of these distributions (e.g., Fedora 24) have also dropped :code:`/bin` from
+  the default :code:`$PATH`. This is a problem when the guest OS does *not*
+  have a merged :code:`/usr` (e.g., Debian 8 “Jessie”).
 
   Further reading:
 
@@ -436,6 +679,15 @@ By default, :code:`ch-run` makes the following environment variable changes:
   Unset, because this is almost certainly a host path, and that host path is
   made available in the guest at :code:`/tmp` unless :code:`--private-tmp` is
   given.
+
+After user changes, i.e. cannot be altered by the user with :code:`ch-run`:
+
+:code:`$CH_RUNNING`
+  Set to :code:`Weird Al Yankovic`. While a process can figure out that it’s
+  in an unprivileged container and what namespaces are active without this
+  hint, that can be messy, and there is no way to tell that it’s a
+  *Charliecloud* container specifically. This variable makes such a test
+  simple and well-defined.
 
 Setting variables with :code:`--set-env` or :code:`--set-env0`
 --------------------------------------------------------------
@@ -772,4 +1024,6 @@ status is one of:
 
 
 ..  LocalWords:  mtune NEWROOT hugetlbfs UsrMerge fusermount mybox IMG HOSTPATH
-..  LocalWords:  noprofile norc SHLVL PWD kernelnewbies extglob
+..  LocalWords:  noprofile norc SHLVL PWD kernelnewbies extglob cdi AMMVs dri
+..  LocalWords:  Desiniotis declarativeness fabricmanager libglxserver ctk
+..  LocalWords:  libcuda ldcache

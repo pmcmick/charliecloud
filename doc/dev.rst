@@ -935,6 +935,94 @@ characters.
 C code
 ------
 
+Wrapper/substitute functions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+We have a number of functions that wrap or substitute for library functions,
+to provide error handling, a better interface, etc. The specific reasoning and
+usage variations should be documented for each.
+
+Sometimes these are renamed when clarity demands (e.g. :code:`strcmp(3)` vs
+:code:`streq()`); otherwise, they have a :code:`_ch` suffix (e.g.
+`realpath(3)` vs :code:`realpath_ch()`).
+
+Calling the original functions is generally disallowed with preprocessor
+magic. To do so, use the :code:`FN_BLOCKED` macro from :code:`misc.h`, e.g.:
+
+.. code-block:: c
+
+   #define strcmp FN_BLOCKED
+
+If you really need to use a blocked function, e.g. in order to actually
+implement the wrapper, un-block and re-block it with the preprocessor, e.g.:
+
+.. code-block:: c
+
+   #undef strcmp
+   strcmp("a", "b");
+   #define strcmp FN_BLOCKED
+
+This could also be done with something called *symbol wrapping*, but that
+seems to mostly be a GNU thing.
+
+Memory management
+~~~~~~~~~~~~~~~~~
+
+*TL;DR:* Charliecloud does not free any memory. You can enable garbage
+collection with :code:`libgc` if you want, and this is the default, but it may
+not be necessary, i.e. simply leaking all allocated memory could still be
+smaller than the overhead of trying to clean up.
+
+*How-To:* (1) Use Charliecloud wrappers for all library functions that
+allocate memory, e.g. :code:`ch_malloc()` instead of :code:`malloc(3)`.
+Importantly, this includes things like :code:`strdup(3)` and
+:code:`asprintf(3)`. (2) Don’t call :code:`free(3)` or any other library
+functions that free memory.
+
+:code:`ch-run.c` has, since `very nearly the beginning
+<https://github.com/hpc/charliecloud/commit/b65e7c1>`_, carried the notice
+that it “does not bother to free memory allocations, since they are modest and
+the program is short-lived”. Explicit memory management is difficult and
+time-consuming, and it didn’t seem worth the effort.
+
+Eventually, we grew a `long-running process
+<https://github.com/hpc/charliecloud/releases/tag/v0.26>`_ to serve a
+SquashFUSE filesystem, and the short-lived justification became obsolete. The
+rough goal became: convert to proper memory management, freeing everything
+that we allocated. Various :code:`free(3)` crept in here and there, but a full
+refactor was never a priority.
+
+Then `PR #1919 <https://github.com/hpc/charliecloud/pull/1902>`_ came to be
+and grew in scope until it was a significant refactor. We tried to Do It Right
+on memory management everywhere this PR touched, and we did, until Reid got
+fed up writing comments about whose problem it was to free this or that and
+copying data simply so those comments could be tractable.
+
+So now we’re back full circle. Memory management is not worth Charliecloud
+developers’ time. We gleefully :code:`malloc(3)` and :code:`realloc(3)`
+without a care in the world, sinning every time. But now you have options. You
+can either:
+
+1. YOLO, i.e. simply never free anything, i.e. leak like a sieve. But
+   Charliecloud is still a small program and it’s unlikely to be an actual
+   problem. Our quick-and-dirty tests with a small “hello world” Alpine image
+   running :code:`true(1)` show a main :code:`ch-run` process using 350 KiB
+   just before it executes the user program, and the SquashFUSE process the
+   same just before forking and 1,600 KiB upon exit.
+
+2. Link with :code:`libgc`, i.e. the `Boehm-Demers-Weiser
+   <https://hboehm.info/gc/>`_ conservative garbage collector. The idea is
+   that garbage collection scans the stack, heap, and other pointer sources
+   for integers that *look* like pointers and assumes they *are* pointers.
+   Apparently it `works quite well <https://hboehm.info/gc/issues.html>`_ and
+   can even be faster than explicit memory management in some cases. The
+   quick-and-dirty tests show 900 KiB by the main process, and the SquashFUSE
+   process the same just before forking (after an explicit garbage collection)
+   and 2,200 KiB upon exit.
+
+:code:`ch-run` logs memory usage to syslog, and also stderr with :code:`-vv`,
+so you can analyze your specific situation.
+
 :code:`const`
 ~~~~~~~~~~~~~
 
@@ -962,70 +1050,91 @@ to point to it), because so far those are all out-arguments and C has
 `confusing rules <http://c-faq.com/ansi/constmismatch.html>`_ about double
 pointers and :code:`const`.
 
-Lists
-~~~~~
+:code:`#include` order and gotchas
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The general convention is to use an array of elements terminated by an element
-containing all zeros (i.e., every byte is zero). While this precludes zero
-elements within the list, it makes it easy to iterate:
+Implementation files (:code:`.c`) should normally use this order:
 
 .. code-block:: c
 
-  struct foo { int a; float b; };
-  struct foo *bar = ...;
-  for (int i = 0; bar[i].a != 0; i++)
-     do_stuff(bar[i]);
+  #define _GNU_SOURCE
+  #include "config.h"
 
-Note that the conditional checks that only one field of the struct (:code:`a`)
-is zero; this loop leverages knowledge of this specific data structure that
-checking only :code:`a` is sufficient.
+  #include <grp.h>  // standard library headers in alphabetical order
+  #include <pwd.h>
+  // ...
+  #include <sys/syscall.h>
+  #include <time.h>
 
-Lists can be set either as literals:
+  #include <libfoo.h>  // non-standard library headers in alpha-order
+
+  #include "all.h"
+
+:code:`config.h` needs to come first because it defines things that alter
+library headers.
+
+:code:`all.h` is an auto-generated header file that includes all the other
+Charliecloud headers (except :code:`config.h`). It needs to come last bacause
+it disallows (at compile time) some library functions, which the library
+headers must use. Implementation files should include it rather than the
+individual headers to simplify dependency management, and also to consistently
+enforce the disallowed functions.
+
+Header files (:code:`.h`) should normally use this order:
 
 .. code-block:: c
 
-  struct foo bar[] = { {1, 2.0}, {3, 4.0}, {0, 0.0} };
+  #define _GNU_SOURCE
+  #pragma once
+  #include "config.h"
 
-or built up from scratch on the heap; the contents of this list are
-equivalent (note the C99 trick to avoid create a :code:`struct foo` variable):
+  #include <stdbool.h>  // stdlib headers in alpha-order
 
-.. code-block:: c
+  #include <libfoo.h>   // non-std library headers
 
-  struct foo baz;
-  struct foo *qux = list_new(sizeof(struct foo), 0);
-  baz.a = 1;
-  baz.b = 2.0;
-  list_append((void **)&qux, &baz, sizeof(struct foo));
-  list_append((void **)&qux, &((struct foo){3, 4.0}), sizeof(struct foo));
+  #include "core.h"     // individual Charliecloud headers in alpha-order
+  #include "misc.h"
 
-This form of list should be used unless some API requires something else.
+Because :code:`all.h` includes the header being defined, including it rather
+than the individual headers seemed excessively circular. Also, the set of
+other Charliecloud headers tends to be fairly short because it’s basically
+only types that tend to be needed.
 
-.. warning::
+.. note::
 
-  Taking the address of an array in C yields the address of the first element,
-  which is the same thing. For example, consider this list of strings, i.e.
-  pointers to :code:`char`:
+   This approach invokes some C preprocessor warts that I couldn’t figure out
+   how to work around in a way I liked. :code:`#include` is a simple text
+   operation that substitutes the contents of the specified file for the line.
+   Therefore:
 
-  .. code-block:: c
+     1. Any library headers included by our own headers are also available to
+        the implementation files. For example, :code:`log.h` includes
+        :code:`errno.h`, so none of the C files also need :code:`errno.h`. An
+        ordering convention that put our headers before the libraries would
+        not change this.
 
-    char foo[] = "hello";
-    char **list = list_new(sizeof(char *), 0)
-    list_append((void **)list, &foo, sizeof(char *));  // error!
+     2. Conversely, library headers included by implementation files are also
+        available to our header. For example, if all the :code:`.c` files
+        included :code:`errno.h`, :code:`log.h` wouldn’t need to do so.
+        Putting our headers before the library headers would avoid this, at
+        the cost of working around the disallowed functions somehow.
 
-  Because :code:`foo == &foo`, this will add to the list not a pointer to
-  :code:`foo` but the *contents* of :code:`foo`, i.e. (on a machine with
-  64-bit pointers) :code:`'h'`, :code:`'e'`, :code:`'l'`, :code:`'l'`,
-  :code:`'o'`, :code:`'\0'` followed by two bytes of whatever follows
-  :code:`foo` in memory.
+   This can lead to both over-including, e.g. implementation file
+   :code:`#include`s :code:`errno.h` even though :code:`errno` is already
+   available, as well as under-including, e.g. implementation file does not
+   :code:`#include`s :code:`errno.h` (relying on getting it via our header)
+   but confusingly has access to :code:`errno` anyway. Clarity would have us
+   include everything actually needed by a file, but the compiler won’t
+   enforce that so it would be unlikely to be reliable.
 
-  This would work because :code:`bar != &bar`:
+   Generally we try to minimize the number of explicit headers included by
+   implementation files, i.e. in this case don’t :code:`#include <errno.h>` in
+   the :code:`.c` file, but we also don’t worry too hard about that.
 
-  .. code-block:: c
-
-    char foo[] = "hello";
-    char bar = foo;
-    char **list = list_new(sizeof(char *), 0)
-    list_append((void **)list, &bar, sizeof(char *));  // OK
+   We could also keep the same order and include nothing in our headers, which
+   would solve the above two problems but require every implementation file to
+   include the library headers needed by our headers, which seemed like a
+   weird dependency.
 
 
 Debugging
@@ -1048,19 +1157,19 @@ computed, but it’s all in raw hex and hard to interpret, e.g.::
 
   $ ch-run --seccomp -vv alpine:3.17 -- true
   [...]
-  ch-run[62763]: seccomp: arch c00000b7: found 13 syscalls (ch_core.c:582)
-  ch-run[62763]: seccomp: arch 40000028: found 27 syscalls (ch_core.c:582)
+  ch-run[62763]: seccomp: arch c00000b7: found 13 syscalls (core.c:582)
+  ch-run[62763]: seccomp: arch 40000028: found 27 syscalls (core.c:582)
   [...]
-  ch-run[62763]: seccomp(2) program has 156 instructions (ch_core.c:591)
-  ch-run[62763]:    0: { op=20 k=       4 jt=  0 jf=  0 } (ch_core.c:423)
-  ch-run[62763]:    1: { op=15 k=c00000b7 jt=  0 jf= 17 } (ch_core.c:423)
-  ch-run[62763]:    2: { op=20 k=       0 jt=  0 jf=  0 } (ch_core.c:423)
-  ch-run[62763]:    3: { op=15 k=      5b jt=145 jf=  0 } (ch_core.c:423)
+  ch-run[62763]: seccomp(2) program has 156 instructions (core.c:591)
+  ch-run[62763]:    0: { op=20 k=       4 jt=  0 jf=  0 } (core.c:423)
+  ch-run[62763]:    1: { op=15 k=c00000b7 jt=  0 jf= 17 } (core.c:423)
+  ch-run[62763]:    2: { op=20 k=       0 jt=  0 jf=  0 } (core.c:423)
+  ch-run[62763]:    3: { op=15 k=      5b jt=145 jf=  0 } (core.c:423)
   [...]
-  ch-run[62763]:  154: { op= 6 k=7fff0000 jt=  0 jf=  0 } (ch_core.c:423)
-  ch-run[62763]:  155: { op= 6 k=   50000 jt=  0 jf=  0 } (ch_core.c:423)
-  ch-run[62763]: note: see FAQ to disassemble the above (ch_core.c:676)
-  ch-run[62763]: executing: true (ch_core.c:538)
+  ch-run[62763]:  154: { op= 6 k=7fff0000 jt=  0 jf=  0 } (core.c:423)
+  ch-run[62763]:  155: { op= 6 k=   50000 jt=  0 jf=  0 } (core.c:423)
+  ch-run[62763]: note: see FAQ to disassemble the above (core.c:676)
+  ch-run[62763]: executing: true (core.c:538)
 
 You can instead use `seccomp-tools
 <https://github.com/david942j/seccomp-tools>`_ to disassemble and pretty-print
