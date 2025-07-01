@@ -262,7 +262,7 @@ AC_ARG_WITH([gc-lib],
   AS_HELP_STRING([--with-gc-lib=DIR],
                  [directory containing libgc.so]))
 AS_IF([test -n "$with_gc_lib"],
-      [lib_json=$with_gc_lib
+      [lib_gc=$with_gc_lib
        CH_REQUIRE_DIR([$lib_gc], [--with-gc])])
 
 # --with-json
