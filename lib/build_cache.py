@@ -35,6 +35,7 @@ import pickle
 import re
 import shutil
 import stat
+import sys
 import tempfile
 import textwrap
 
@@ -195,6 +196,12 @@ def init(cli):
       dot_base = cli.dot
    except AttributeError:
       pass
+
+def md5(data=b""):
+   try:
+      return hashlib.md5(data, usedforsecurity=False)
+   except TypeError:  # assume no usedforsecurity argument
+      return hashlib.md5(data)
 
 
 ## Supporting classes ##
@@ -508,7 +515,7 @@ class File_Metadata:
    def large_name_get(self):
       "Return my name for use in large file storage."
       assert (self.size >= 0)
-      h = hashlib.md5()
+      h = md5()
       for attr in ("mtime_ns", "mode", "size", "path"):
          h.update(bytes(repr(getattr(self, attr)).encode("UTF-8")))
       # The digest is unique, but add an encoded path to aid debugging.
@@ -620,7 +627,7 @@ class State_ID:
    def from_parent(class_, psid, input_):
       """Return the State_ID corresponding to parent State_ID psid and data
          input_ describing the transition, which can be either bytes or str."""
-      h = hashlib.md5(psid.id_)
+      h = md5(psid.id_)
       if (isinstance(input_, str)):
          input_ = input_.encode("UTF-8")
       h.update(input_)
