@@ -71,6 +71,9 @@
 /** Function prototytpes (private) **/
 
 ssize_t kB(ssize_t byte_ct);
+#if defined(HAVE_GC) && !defined(HAVE_GC_SET_MARKERS_COUNT)
+void GC_set_markers_count(unsigned int ct);
+#endif
 
 
 /** Globals **/
@@ -115,6 +118,15 @@ long time_collecting_prev = 0;
 
 
 /** Functions **/
+
+/** Replacement for GC_set_markers_count() in old libgc. */
+#if defined(HAVE_GC) && !defined(HAVE_GC_SET_MARKERS_COUNT)
+void GC_set_markers_count(unsigned int ct)
+{
+   T__ (ct == 1);  // only value we call it with
+   env_set("GC_MARKERS", "1", false);
+}
+#endif
 
 /* Return true if buffer buf of length size is all zeros, false otherwise. */
 bool buf_zero_p(void *buf, size_t size)
@@ -217,7 +229,17 @@ void mem_exit(void)
 void mem_init(void)
 {
 #ifdef HAVE_GC
-   //GC_set_handle_fork(1); // I think the default mode is fine???
+   // Multi-threaded GC causes unshare(2) to fail (#2027), so we turn off
+   // threading. It’s a small program and we probably don’t care about any
+   // performance boost. Alternatives:
+   //
+   //   1. Stop and restart the marker threads around unshare(2). I couldn’t
+   //      figure out how to do this.
+   //
+   //   2. End garbage collection before unshare(2). However, we do things
+   //      afterwards that probably should be garbage collected, and in any
+   //      cause GC_deinit() before unshare(2) segfaults.
+   GC_set_markers_count(1);
    GC_INIT();
    GC_start_performance_measurement();
 #endif

@@ -263,7 +263,7 @@ EOF
 
     CH_IMAGE_STORAGE=$BATS_TMPDIR/pull-quirks
     img="${CH_IMAGE_STORAGE}/img/charliecloud%file-quirks+2020-10-21"
-    ch-image pull charliecloud/file-quirks:2020-10-21
+    ch-image pull -vvv charliecloud/file-quirks:2020-10-21
     ls -lh "${img}/test"
 
     output_expected=$(cat <<'EOF'
@@ -287,6 +287,7 @@ EOF
 )
 
     cd "${img}/test"
+    ls -lh .
     run stat -c '%-14F %N' -- *
     echo "$output"
     [[ $status -eq 0 ]]

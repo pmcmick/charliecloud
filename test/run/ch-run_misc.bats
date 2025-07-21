@@ -573,7 +573,7 @@ EOF
         printf 'chse_d7=bar:$SET\0'
         printf 'chse_g1=foo\nbar\0'
     } > "$f_in"
-    hd "$f_in" | sed -E 's/^0000//'  # trim a few zeros to make it fit
+    hexdump -C "$f_in" | sed -E 's/^0000//'  # trim a few zeros to make it fit
 
     output_expected=$(cat <<'EOF'
 ('chse_a1', 'bar')

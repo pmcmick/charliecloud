@@ -28,7 +28,7 @@ workflow:
 default:
   # Use an image tagged with the branch name because “:latest” is not
   # well-defined if multiple branches are open (see issue #1981).
-  image: $CI_REGISTRY_IMAGE/ci_debian:$CI_COMMIT_REF_NAME
+  image: $CI_REGISTRY_IMAGE/ci_$ci_distro:$CI_COMMIT_REF_NAME
   tags: [saas-linux-medium-$ci_arch]
   # DNS hiccups seem fairly common; this retries the job if that (or some
   # other failure that’s not our fault) happens.
@@ -109,10 +109,14 @@ review-nag:
                                   --user $CH_DLQ_USER \
                                   --pass $CH_DLQ_PASS
 
+# This computes lines of code for easy reference, because to do it locally
+# requires completely de-configuring, which is a hassle and easily forgotten.
 loc:
+  extends: .test
   tags: [saas-linux-small-amd64]
   needs: [ci-images]
-  extends: .test
+  variables:
+    ci_distro: debian
   script:
     - misc/loc
 
@@ -123,6 +127,7 @@ build:
   parallel:
     matrix:
       - ci_arch: [amd64]
+        ci_distro: [almalinux, debian]
   script:
     - mkdir _ci
     - install.bash . _ci/from-git
@@ -141,6 +146,7 @@ cache-heat:
   parallel:
     matrix:
       - ci_arch: [amd64]
+        ci_distro: [almalinux, debian]
   script:
     - ch-test build-images
     - cache.bash save --no-pack
@@ -155,6 +161,7 @@ no-cache:
   parallel:
     matrix:
       - ci_arch: [amd64]
+        ci_distro: [almalinux, debian]
         CH_TEST_BUILDER: [ch-image]
   script:
     - ch-test all
@@ -170,6 +177,7 @@ cacheful:
   parallel:
     matrix:
       - ci_arch: [amd64]
+        ci_distro: [almalinux, debian]
         ci_prefix:
           - .
           - _ci/from-git
@@ -177,6 +185,7 @@ cacheful:
           - _ci/from-tar
         CH_TEST_PACK_FMT: [squash-mount]
       - ci_arch: [amd64]
+        ci_distro: [debian]
         ci_prefix: [.]
         CH_TEST_PACK_FMT: [squash-unpack, tar-unpack]
   script:
@@ -223,12 +232,14 @@ gpu-nvidia:
       parallel:
         matrix:
           - ci_arch: amd64
+            ci_distro: debian
             ci_prefix: .
             CH_TEST_PACK_FMT: squash-mount
   image: $CI_REGISTRY_IMAGE/ci_nvidia:$CI_COMMIT_REF_NAME
   tags: [saas-linux-medium-amd64-gpu-standard]
   variables:
     ci_arch: amd64
+    ci_distro: debian
     ci_sudo: sudo_yes
     CH_TEST_BUILDER: ch-image
     CH_TEST_PACK_FMT: squash-mount

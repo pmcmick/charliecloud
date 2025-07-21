@@ -50,7 +50,7 @@ export -p | grep -E '^(export|declare)'
 #printenv -0 | tr '\n' '\v' | tr '\000' '\n' | sed -r "s/$(printf '\v').*$//"
 
 # What locales are installed?
-command -v locale > /dev/null && locale -av
+command -v locale > /dev/null && locale -a
 
 # Validate path; see Dockerfiles.
 if [ -n "$WEIRD_AL_YANKOVIC_IS_THE_GREATEST_MUSICIAN_OF_ALL_TIME" ]; then

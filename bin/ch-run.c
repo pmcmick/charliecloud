@@ -360,8 +360,9 @@ void hook_envs_def_first(struct container *c, void *d)
    else if (strstr(vold, "/bin") != vold && !strstr(vold, ":/bin"))
       env_set("PATH", cat(vold, ":/bin"), false);
 
-   // $TMPDIR: Unset.
+   // Unset.
    env_unset("TMPDIR");
+   env_unset("GC_MARKERS");
 }
 
 /* Set the default environment variables that come after the user-specified

@@ -556,6 +556,9 @@ AS_IF([test $have_libgc = yes && test $have_gc_h = yes],
       [have_gc=no])
 AS_IF([test $need_gc = yes && test $have_gc = no],
       [AC_MSG_ERROR([--with-gc=yes but libgc not found])])
+# This function is not found in older libgc, in which case we replace it.
+AS_IF([test $have_gc = yes],
+      [AC_CHECK_FUNC(GC_set_markers_count)])
 
 # cJSON. Also do not check this header matches the library we find.
 AS_IF([test $want_json = yes], [
@@ -945,6 +948,8 @@ AS_IF([test $have_fnm_extmatch = yes],
       [AC_DEFINE([HAVE_FNM_EXTMATCH], [1], [extended globs supported])])
 AS_IF([test $have_gc = yes],
       [AC_DEFINE([HAVE_GC], [1], [enable garbage collection])])
+AS_IF([test $HAVE_GC_SET_MARKERS_COUNT = yes],
+      [AC_DEFINE([HAVE_GC_SET_MARKERS_COUNT], [1], [GC_set_markers_count()])])
 AM_CONDITIONAL([HAVE_JSON], [test $have_json = yes])
 AS_IF([test $have_json = yes],
       [AC_DEFINE([HAVE_JSON], [1], [enable JSON features])
@@ -1133,6 +1138,7 @@ Building Charliecloud
     enabled ... ${want_gc}
     libgc ... ${note_libgc}
     gc.h ... ${note_gc_h}
+    GC_set_markers_count() ... ${HAVE_GC_SET_MARKERS_COUNT:-no, using workaround}
 
   JSON features: ${have_json}
     enabled ... ${want_json}

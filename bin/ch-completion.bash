@@ -109,8 +109,6 @@ fi
 if [[ -z "$(declare -f -F _get_comp_words_by_ref)" ]]; then
     if [[ -f /usr/share/bash-completion/bash_completion ]]; then
         . /usr/share/bash-completion/bash_completion
-    elif [[ -f /etc/bash_completion ]]; then
-        . /etc/bash_completion
     else
         echo "ch-completion.bash: dependency \"bash_completion\" not found, exiting"
         return 1

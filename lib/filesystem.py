@@ -1407,16 +1407,47 @@ class TarFile(tarfile.TarFile):
    def makedir(self, tarinfo, targetpath):
       # Note: This gets called a lot, e.g. once for each component in the path
       # of the member being extracted.
-      ch.TRACE("makedir: %s" % targetpath)
       self.clobber(targetpath, regulars=True, symlinks=True)
+      ch.TRACE("makedir: %s" % targetpath)
       super().makedir(tarinfo, targetpath)
 
    def makefile(self, tarinfo, targetpath):
-      ch.TRACE("makefile: %s" % targetpath)
       self.clobber(targetpath, symlinks=True, dirs=True)
+      ch.TRACE("makefile: %s" % targetpath)
       super().makefile(tarinfo, targetpath)
 
+   # Creating symlinks inside TarFile is a mess.
+   #
+   # 1. Not all Pythons have TarFile.makelink_with_filter(), but different
+   #    versionf of Tarfile._extract_member() call either makelink() or
+   #    makelink_with_filter(), so we need to cover both.
+   #
+   # 2. Some versions of Python silently fail to extract a symlink if it has
+   #    the same name as a directory that already exists. This is because of
+   #    makelink() / makelink_with_filter()’s bizarre (to me at least)
+   #    assumption that if creating a symlink fails, that means (a) the system
+   #    does not support symlinks and (b) the right fallback is to silently
+   #    make a copy instead. However, this same failure mode is also
+   #    erroneously triggered if Python cannot unlink(2) a file at the symlink
+   #    location, e.g. if that file is a directory [1].
+   #
+   #    On AlmaLinux’ system Python 3.9, this results in no symlink and no
+   #    error, though you can see a log message if you do give “debug=3” to
+   #    the constructor, but all other Pythons I’ve tried, it works fine. How
+   #    this *ever* worked, I don’t know. I think it’s an additional argument
+   #    for dropping Python tarfile in favor of GNU tar(1) (#1797).
+   #
+   # [1]: https://github.com/python/cpython/blob/c44070b/Lib/tarfile.py#L2655
+
    def makelink(self, tarinfo, targetpath):
-      ch.TRACE("makelink: %s -> %s" % (targetpath, tarinfo.linkname))
       self.clobber(targetpath, regulars=True, symlinks=True, dirs=True)
+      ch.TRACE("makelink: %s -> %s" % (targetpath, tarinfo.linkname))
       super().makelink(tarinfo, targetpath)
+
+   def makelink_with_filter(self, tarinfo, targetpath,
+                            filter_function, extraction_root):
+      self.clobber(targetpath, regulars=True, symlinks=True, dirs=True)
+      ch.TRACE("makelink_with_filter: %s -> %s" % (targetpath,
+                                                   tarinfo.linkname))
+      super().makelink_with_filter(tarinfo, targetpath,
+                                   filter_function, extraction_root)

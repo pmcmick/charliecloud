@@ -302,7 +302,7 @@ class Image:
          lh_short = lh[:7]
          ch.INFO("layer %d/%d: %s: listing" % (i, len(layer_tars), lh_short))
          try:
-            fp = fs.TarFile.open(path)
+            fp = fs.TarFile.open(path)  #, debug=3)
             members = ch.OrderedSet(fp.getmembers())  # reads whole file :(
          except tarfile.TarError as x:
             ch.FATAL("cannot open: %s: %s" % (path, x))

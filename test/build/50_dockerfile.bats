@@ -1309,7 +1309,7 @@ EOF
 
     cp "$CHTEST_DIR"/Dockerfile.quick "$df"
     truncate -s -1 "$df"
-    hd "$df"
+    hexdump -C "$df"
     ch-image build -v --parse-only -f "$df" .
 }
 

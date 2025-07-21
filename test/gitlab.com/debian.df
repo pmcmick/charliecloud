@@ -53,7 +53,7 @@ RUN apt-get update \
 RUN apt-get install -y locales \
  && sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen \
  && locale-gen \
- && locale -av
+ && locale -a
 
 # oras(1) to save/restore artifacts we want to pass between jobs that won’t
 # fit in the CI artifacts or cache.
@@ -66,6 +66,7 @@ RUN version=1.2.3 \
  && cd oras-${version} \
  && tar xf ../$file \
  && mv oras /usr/bin
+
 
 ### Other Charliecloud dependencies.
 
@@ -157,11 +158,10 @@ USER gukesh
 RUN sudo true
 
 # We don’t want “sbin” directories in $PATH; see issue #43. We don’t need /bin
-# because Bookworm has “merged /usr” [1]. /src/bin is the Charliecloud
-# executables for interactive convenience.
+# because Bookworm has “merged /usr” [1].
 #
 # [1]: https://systemd.io/THE_CASE_FOR_THE_USR_MERGE
-ENV PATH=/src/bin:/usr/local/bin:/usr/bin
+ENV PATH=/usr/local/bin:/usr/bin
 
 # Don’t have a weird default $CWD.
 WORKDIR /
