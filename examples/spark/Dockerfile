@@ -7,7 +7,7 @@
 #   dpkg: error processing package openjdk-8-jre-headless:amd64 (--configure):
 #    subprocess installed post-installation script returned error exit status 1
 
-FROM debian:buster
+FROM debian:bookworm
 
 ARG DEBIAN_FRONTEND=noninteractive
 # Install needed OS packages.

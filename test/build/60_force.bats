@@ -33,7 +33,7 @@ EOF
     # 1. List form of RUN.
     # 2. apt-get not at beginning.
     run ch-image -v build --force -t tmpimg -f - . <<'EOF'
-FROM debian:buster
+FROM debian:bullseye
 RUN true
 RUN true && apt-get update
 RUN ["apt-get", "install", "-y", "hello"]
@@ -53,7 +53,7 @@ EOF
     # NOTE: This produces a broken system because we ignore openssh-client’s
     # dependencies, but it’s good enough to test --force.
     ch-image -v build --force -t tmpimg -f - . <<'EOF'
-FROM debian:buster
+FROM debian:bullseye
 RUN apt-get update && apt install -y wget
 RUN wget -nv https://snapshot.debian.org/archive/debian/20230213T151507Z/pool/main/o/openssh/openssh-client_8.4p1-5%2Bdeb11u1_amd64.deb
 RUN dpkg --install --force-depends *.deb
@@ -76,7 +76,7 @@ EOF
     scope standard
 
     ch-image -v build --force -t tmpimg -f - . <<'EOF'
-FROM debian:buster
+FROM debian:bullseye
 RUN ["apt-get", "update"]
 RUN ["apt-get", "install", "-y", "openssh-client"]
 EOF
