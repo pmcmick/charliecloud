@@ -304,7 +304,7 @@ void mem_log(const char *when)
    stack_prev = stack_len;
    heap_prev = heap_len;
    anon_prev = anon_len;
-   DEBUG(s);
+   DEBUG("%s", s);
 #ifdef ENABLE_SYSLOG
    syslog(SYSLOG_PRI, "%s", s);
 #endif
@@ -326,7 +326,7 @@ void mem_log(const char *when)
    heapsize_prev = ps.heapsize_full;
    free_prev = ps.free_bytes_full;
    unmapped_prev = ps.unmapped_bytes;
-   DEBUG(s);
+   DEBUG("%s", s);
 #ifdef ENABLE_SYSLOG
    syslog(SYSLOG_PRI, "%s", s);
 #endif
@@ -338,7 +338,7 @@ void mem_log(const char *when)
          time_collecting, time_collecting - time_collecting_prev);
    gc_no_prev = ps.gc_no;
    time_collecting_prev = time_collecting;
-   DEBUG(s);
+   DEBUG("%s", s);
 #ifdef ENABLE_SYSLOG
    syslog(SYSLOG_PRI, "%s", s);
 #endif

@@ -362,6 +362,8 @@ AS_IF([test "$CC" = icc],
 # and can thus override ours.
 CH_FLAG_ADD([CFLAGS], [], [-std=c99])
 CH_FLAG_ADD([CFLAGS], [], [-Wall])
+# Check printf(3) format strings more aggressively if supported.
+AX_CHECK_COMPILE_FLAG([-Wformat=2], CH_FLAG_ADD([CFLAGS], [], [-Wformat=2]))
 CH_FLAG_ADD([CPPFLAGS], [-I], [$inc_gc])
 CH_FLAG_ADD([CPPFLAGS], [-I], [$inc_json])
 CH_FLAG_ADD([CPPFLAGS], [-I], [$inc_squashfuse])
