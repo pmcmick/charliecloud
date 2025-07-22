@@ -98,6 +98,8 @@ ci-images:
 review-nag:
   tags: [saas-linux-small-amd64]
   needs: [ci-images]
+  variables:
+    ci_distro: debian
   rules:
     - if: $CH_PIPELINE_MODE == "daily"
       when: on_success
@@ -268,10 +270,10 @@ website:
   # when they shouldn’t be should have no effect other than wasting resources.
   needs: [cacheful, gpu-nvidia]
   rules:
-    - if:    $CI_PIPELINE_SOURCE == "web"
-          || (    $CH_PIPELINE_MODE == "ci"
-               && (    $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
-                    || $CI_MERGE_REQUEST_LABELS =~ /ci-downstream/ ) )
+    - if:    $CH_PIPELINE_MODE == "ci"
+          && (   $CI_PIPELINE_SOURCE == "web"
+              || $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
+              || $CI_MERGE_REQUEST_LABELS =~ /ci-downstream/ )
       when: always
   trigger:
     project: charliecloud/website
