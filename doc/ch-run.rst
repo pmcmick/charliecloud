@@ -453,7 +453,7 @@ confusion with device files (e.g. in :code:`/dev`) or physical hardware (see
 `CDI issue #246
 <https://github.com/cncf-tags/container-device-interface/issues/246>`_). Also,
 CDI refers to both the CDI standard itself as well as the JSON/YAML files
-decribing resources as “specifications” (see `CDI issue #245
+describing resources as “specifications” (see `CDI issue #245
 <https://github.com/cncf-tags/container-device-interface/issues/245>`_); we
 reserve “specification” or “spec” for the files and use “standard” for CDI.
 
