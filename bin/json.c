@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "config.h"
 
+#include <inttypes.h>
 #include <string.h>
 #include <sys/sysmacros.h>
 
@@ -396,8 +397,11 @@ void cdi_log(struct cdi_spec *spec)
 {
    size_t ct;
 
-   DEBUG("CDI: %s from %s (%u,%u %zu):", spec->kind, spec->src_path,
-         major(spec->src_dev), minor(spec->src_dev), spec->src_ino);
+   // Use inttypes and cast uintmax_t to avoid error on warning for 32-bit
+   // systems.
+   DEBUG("CDI: %s from %s (%u,%u %ju):", spec->kind, spec->src_path,
+         major(spec->src_dev), minor(spec->src_dev), (uintmax_t)spec->src_ino);
+
    ct = list_count((void *)(spec->envs), sizeof(struct env_var));
    DEBUG("CDI:   environment: %zu:", ct);
    for (size_t i = 0; i < ct; i++)

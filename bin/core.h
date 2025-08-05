@@ -79,7 +79,7 @@ struct container {
 /** Function prototypes **/
 
 void bind_mount(const char *src, const char *dst, const char *newroot,
-                unsigned long flags, const char *scratch);
+                bindflags flags, const char *scratch);
 void containerize(struct container *c);
 void hook_add(struct hook **hook_list, enum hook_dup dup,
               const char *name, hookf_t *f, void *d);
