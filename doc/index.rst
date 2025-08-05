@@ -31,3 +31,5 @@ Overview
    faq
    best_practices
    dev
+   governance
+   code-of-conduct

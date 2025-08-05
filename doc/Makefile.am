@@ -32,10 +32,12 @@ ch-image.rst \
 ch-run.rst \
 ch-run-oci.rst \
 ch-test.rst \
+code-of-conduct.rst \
 conf.py \
 dev.rst \
 faq.rst \
 favicon.ico \
+governance.rst \
 index.rst \
 install.rst \
 logo-sidebar.png \

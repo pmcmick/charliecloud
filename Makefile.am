@@ -1,6 +1,11 @@
 SUBDIRS = lib bin doc examples misc packaging test
 
-EXTRA_DIST = LICENSE README.rst VERSION autogen.sh
+EXTRA_DIST = CODE-OF-CONDUCT.rst \
+				 GOVERNANCE.rst \
+				 LICENSE \
+             README.rst \
+				 VERSION \
+				 autogen.sh
 
 # Embedded paths are in the source code suitable for running from the source
 # directory (i.e., without install). When installing, those paths are often

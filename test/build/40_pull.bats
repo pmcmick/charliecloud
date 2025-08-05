@@ -349,7 +349,7 @@ EOF
 @test 'pull from public repo: nVidia NGC' {
     # https://catalog.ngc.nvidia.com/orgs/nvidia/teams/doca/containers/dpf_containers
     public_repos_ok
-    ch-image pull nvcr.io/nvidia/doca/dpf_containers:1.0.2-ubuntu22.04-distroless
+    ch-image pull -vv nvcr.io/nvidia/doca/dpf_containers:1.0.2-ubuntu22.04-distroless
 }
 
 @test 'pull from public repo: catalog.redhat.com' {

@@ -1,37 +1,77 @@
 What is Charliecloud?
 ---------------------
 
-Charliecloud provides user-defined software stacks (UDSS) for high-performance
-computing (HPC) centers. This “bring your own software stack” functionality
-addresses needs such as:
-
-* software dependencies that are numerous, complex, unusual, differently
-  configured, or simply newer/older than what the center provides;
-
-* build-time requirements unavailable within the center, such as relatively
-  unfettered internet access;
-
-* validated software stacks and configuration to meet the standards of a
-  particular field of inquiry;
-
-* portability of environments between resources, including workstations and
-  other test and development system not managed by the center;
-
-* consistent environments, even archivally so, that can be easily, reliably,
-  and verifiably reproduced in the future; and/or
-
-* usability and comprehensibility.
-
-How does it work?
------------------
+Charliecloud is a lightweight, fully unprivileged, open source container
+implementation for HPC applications. It can handle the entire container
+workflow, including building images, pushing/pulling to registries, dealing
+with accelerators like GPUs.
 
 Charliecloud uses Linux user namespaces to run containers with no privileged
 operations or daemons and minimal configuration changes on center resources.
 This simple approach avoids most security risks while maintaining access to
-the performance and functionality already on offer.
+the performance and functionality supercomputers already offer.
 
-Container images can be built using Docker or anything else that can generate
-a standard Linux filesystem tree.
+Charliecloud takes a unique approach to containerization while remaining
+compatible with the broader container ecosystem where it matters. Notable
+distinctions include:
+
+  * A *fully* unprivileged end-to-end workflow with no root, no sudo, and no
+    setuid/setcap helper programs, and it’s been that way since the beginning.
+    Fully unprivileged run and build were both industry firsts.
+
+  * No security boundaries within Charliecloud; we instead rely on existing,
+    well-tested UNIX principles enforced by the Linux kernel and userland.
+
+  * Clear focus on containerizing HPC applications, without technical or
+    usability overhead of other use cases.
+
+  * Root emulation to enable unprivileged container build based on a simple,
+    novel, zero-consistency seccomp system call filter.
+
+  * A layer-free build cache based on Git rather than union-mount (overlay)
+    filesystems and tarballs.
+
+  * Dockerfiles are parsed with a formal grammer.
+
+  * SquashFS image mounts are managed internally, linking directly with
+    libsquashfuse.
+
+  * Small code base with minimal dependencies.
+
+  * Fully independent from other container implementations, built
+    using a thoughtful approach that balances UNIX traditions with technical
+    novelty.
+
+  * A spirit of openness and public service. For example, all of
+    Charliecloud’s key innovations have been described in open-access papers.
+
+The “Philosophy of Charliecloud”
+--------------------------------
+
+We develop Charliecloud under what we call “the philosophy of Charliecloud”,
+which is a set of three principles to guide our work, namely:
+
+  #. Be *transparent, not opaque*. For example, in Charliecloud, containers
+     are regular files and directories rather than a novel storage format. We
+     aim to be compatible with standard UNIX tools and conventions. We assume
+     the user is intelligent but unfamiliar with Charliecloud internals, and
+     we are honest and straightforward with them about what is going on. We
+     try to be explicit, rather than implicit or magical (too much “magic”
+     leads to over-helping and confusion).
+
+  #. Be *simple, not complex*. In Charliecloud, containers are just user
+     processes. We use the minimum namespaces and implement only the right
+     features; Charliecloud is far smaller in lines of code than competitors.
+     We use technology familiar to HPC people and minimize dependencies. We
+     embrace UNIX: “make each program do one thing well”. (UNIX traditions and
+     concepts have staying power for a reason.) In particular, we don’t
+     re-invent, re-build, and/or re-optimize what HPC has already done.
+
+  #. Be *unprivileged*. Writing secure code is difficult and risky, so we
+     don’t do it. Charliecloud does not maintain a security boundary. Instead,
+     we trust the kernel and let it enforce security, just like HPC has done
+     for years. Thus, Charliecloud stays fully unprivileged, with no root, no
+     sudo, and no setuid or setcap helper programs.
 
 How do I learn more?
 --------------------
@@ -109,21 +149,21 @@ code. Please instead use the current number in the FAQ.
 
 Other publications:
 
-* We compare the performance of three HPC-specific container technologies
-  against bare metal, finding no concerns about performance degradation.
+* We compared the performance of three HPC-specific container technologies
+  against bare metal and found no concerns about performance degradation.
 
     Alfred Torrez, Tim Randles, and Reid Priedhorsky. “HPC container runtimes
     have minimal or no performance impact”, 2019. In *Proc. CANOPIE HPC
     Workshop @ SC*. DOI: `10.1109/CANOPIE-HPC49598.2019.00010
     <https://ieeexplore.ieee.org/document/8950978>`_.
 
-* A demonstration of how low-privilege containers solve increasing demand for
-  software flexibility.
+* We demonstrated how low-privilege containers solve increasing demand for
+  software flexibility in HPC centers.
 
     Reid Priedhorsky, R. Shane Canon, Timothy Randles, and Andrew J. Younge.
     “Minimizing privilege for building HPC containers”, 2021. In *Proc.
-    Supercomputing*. DOI: `10.6084/m9.figshare.14396099
-    <https://doi.org/10.6084/m9.figshare.14396099>`_.
+    Supercomputing*. DOI: `10.1145/3458817.3476187
+    <https://doi.org/10.1145/3458817.3476187>`_.
 
 * Charliecloud’s build cache performs competitively with the standard
   many-layered union filesystem approach and has structural advantages
@@ -132,9 +172,18 @@ Other publications:
 
     Reid Priedhorsky, Jordan Ogas, Claude H. (Rusty) Davis IV, Z. Noah
     Hounshel, Ashlyn Lee, Benjamin Stormer, and R. Shane Goff. "Charliecloud’s
-    layer-free, Git-based container build cache", 2023. In *Proc.
-    Supercomputing*. DOI: `10.1145/3624062.3624585
+    layer-free, Git-based container build cache", 2023. In *Proc. CANOPIE HPC
+    Workshop @ SC*. DOI: `10.1145/3624062.3624585
     <https://doi.org/10.1145/3624062.3624585>`_.
+
+* We introduced a new root emulation approach that turns privileged operations
+  requested by package managers into no-ops. Surprisingly, package managers
+  don’t notice and the build works fine.
+
+    Reid Priedhorsky, Michael Jennings, Megan Phinney. “Zero-consistency root
+    emulation for unprivileged container image build”, 2024. In *Proc. CANOPIE
+    HPC Workshop @ SC*. DOI: `10.1109/SCW63240.2024.00023
+    <https://doi.org/10.1109/SCW63240.2024.00023>`_.
 
 License and intellectual property
 ---------------------------------
@@ -144,7 +193,12 @@ under the terms of the Apache License, Version 2.0. A copy is included in file
 LICENSE. You may not use this software except in compliance with the license.
 
 Copyrights and patents are retained by contributors. No copyright assignment
-is required to contribute to Charliecloud.
+is required to contribute to Charliecloud. Please use the Git history to
+determine copyright for any specific contribution.
+
+Notable copyright holders include:
+
+* Triad National Security, LLC (contributions by LANL employees)
 
 
 ..  LocalWords:  USENIX's CNA Meisam figshare
