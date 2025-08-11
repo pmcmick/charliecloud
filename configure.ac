@@ -49,25 +49,39 @@ AS_CASE([$host_os],
 # without triggering spurious rebuilds.
 AM_MAINTAINER_MODE([disable])
 
-# By default, Autotools honors umask for directories but not files. Thus, if
-# you “sudo make install” with a umask more restrictive than 0022, the result
-# is an installation unavailable to most users (issue #947). This appears to
-# be a somewhat common complaint.
+# WARNING: Install permissions on directories are a problem (see issue #947).
+# We want directories to have mode 0755, i.e. rwxr-xr-x.  By default,
+# Autotools creates directories with “mkdir -p”, which sets permissions on the
+# directories it creates, both the target and intermediate, by the standard
+# umask rules. That is, the mode is 0777 - umask. For example, if you “sudo
+# make install” with a umask of 0077, the result is directories owned by
+# root:root with mode 0700, i.e. rwx------, i.e. nobody can use the install.
+# That’s not useful.
 #
-# Our workaround is to set the “mkdir -p” command [1]. (Note those
-# instructions also mention a different variable ac_cv_path_mkdir, but I
-# couldn’t figure out how to set it.) This needs to be before AM_INIT_AUTOMAKE
-# because that macro does something with the value. We use “install -d” rather
-# than “mkdir -m” because the latter still uses only umask for intermediate
-# directories [2].
+# The workaround is to substitute a different command to create
+# directories [1]. What we settled on is a shell script that does what we
+# want. Rejected alternatives:
 #
-# This can still be overridden on the configure command line; for example, to
-# restore the previous behavior, use “./configure MKDIR_P='mkdir -p'” [3].
+#   1. “mkdir -p -m 755”: This only sets the target directory to 0755.
+#      Intermediate directories still use umask [2].
+#
+#   2. “install -d -m 755”: This works for GNU install(1), i.e. 0755 is
+#      applied to intermediate directories as well. However, it doesn’t for
+#      BusyBox install(1), where intermediate directories still get umask.
+#
+#   3. Embedding the shell script here directly with “sh -c”. I couldn’t get
+#      the quoting right.
+#
+# Note that this needs to be before AM_INIT_AUTOMAKE because that macro does
+# something with the value. Note the dummy argument that ends up as $0.
+#
+# If you don’t like this, you can also set your own command at configure time,
+# e.g. “./configure MKDIR_P='mkdir -p'” [3].
 #
 # [1]: https://unix.stackexchange.com/a/436000
 # [2]: http://gnu-automake.7480.n7.nabble.com/bug-12130-sudo-make-install-applies-umask-to-new-directories-tp18545p18548.html
 # [3]: https://lists.gnu.org/archive/html/automake/2004-01/msg00013.html
-MKDIR_P=${MKDIR_P:-install -d -m 0755}
+MKDIR_P=\$\(top_srcdir\)/misc/mkdir-p
 
 AM_INIT_AUTOMAKE([1.13 -Wall -Werror foreign subdir-objects])
 
@@ -558,9 +572,31 @@ AS_IF([test $have_libgc = yes && test $have_gc_h = yes],
       [have_gc=no])
 AS_IF([test $need_gc = yes && test $have_gc = no],
       [AC_MSG_ERROR([--with-gc=yes but libgc not found])])
-# This function is not found in older libgc, in which case we replace it.
+# This function is not found in older libgc, in which case we replace it. Note
+# that we cannot use AC_CHECK_FUNC and friends, because that only tests the
+# function’s presence in libraries, not whether it can be actually used at
+# build time. This one is gated on GC_THREADS in some gc.h versions; since we
+# don’t set that, treat it as not found in that case.
+have_gc_set_markers_count=no
 AS_IF([test $have_gc = yes],
-      [AC_CHECK_FUNC(GC_set_markers_count)])
+      [AC_MSG_CHECKING([for GC_set_markers_count without extra @%:@defines])
+       AC_LINK_IFELSE(
+        [AC_LANG_SOURCE([
+          #define _GNU_SOURCE
+          #include <gc.h>
+
+          #pragma GCC diagnostic error "-Wall"
+
+          int main(void)
+          {
+             GC_set_markers_count(1);
+             return 0;
+          }
+        ])],
+        [AC_MSG_RESULT([yes])
+         have_gc_set_markers_count=yes],
+        [AC_MSG_RESULT([no])]
+       )])
 
 # cJSON. Also do not check this header matches the library we find.
 AS_IF([test $want_json = yes], [
@@ -950,7 +986,7 @@ AS_IF([test $have_fnm_extmatch = yes],
       [AC_DEFINE([HAVE_FNM_EXTMATCH], [1], [extended globs supported])])
 AS_IF([test $have_gc = yes],
       [AC_DEFINE([HAVE_GC], [1], [enable garbage collection])])
-AS_IF([test $HAVE_GC_SET_MARKERS_COUNT = yes],
+AS_IF([test $have_gc_set_markers_count = yes],
       [AC_DEFINE([HAVE_GC_SET_MARKERS_COUNT], [1], [GC_set_markers_count()])])
 AM_CONDITIONAL([HAVE_JSON], [test $have_json = yes])
 AS_IF([test $have_json = yes],
@@ -980,9 +1016,13 @@ AS_IF([   test $have_userns = yes],
 
 AS_IF([   test $want_gc = yes],
       [note_libgc=$have_libgc
-       note_gc_h=$have_gc_h],
+       note_gc_h=$have_gc_h
+       AS_IF([   test $have_gc_set_markers_count = yes],
+             [note_gc_set_markers_count=yes],
+             [note_gc_set_markers_count='no, using workaround'])],
       [note_libgc='not tested'
-       note_gc_h='not tested'])
+       note_gc_h='not tested'
+       note_gc_set_markers_count='not tested'])
 
 AS_IF([   test $want_json = yes],
       [note_libcjson=$have_libcjson
@@ -1140,7 +1180,7 @@ Building Charliecloud
     enabled ... ${want_gc}
     libgc ... ${note_libgc}
     gc.h ... ${note_gc_h}
-    GC_set_markers_count() ... ${HAVE_GC_SET_MARKERS_COUNT:-no, using workaround}
+    GC_set_markers_count() ... ${note_gc_set_markers_count}
 
   JSON features: ${have_json}
     enabled ... ${want_json}

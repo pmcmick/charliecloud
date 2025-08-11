@@ -22,6 +22,7 @@ RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y bash-completion \
                        cloc \
+                       python3-yaml \
                        sudo \
                        wget \
  && apt-get install -y attr \
@@ -104,8 +105,7 @@ RUN pip3 install --break-system-packages docutils \
  && sphinx-build --version
 
 # git2dot with our bugfixes
-RUN pip3 install --break-system-package python-dateutil \
- && git clone https://github.com/hpc/git2dot.git \
+RUN git clone https://github.com/hpc/git2dot.git \
  && cd git2dot \
  && make install \
  && git2dot.py --version

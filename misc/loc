@@ -186,6 +186,8 @@ YAML
     filter remove_inline #.*$
     extension yaml
     extension yml
+    extension yaml.in
+    extension yml.in
     3rd_gen_scale 0.90
 EOF
     if [[ -z $nolist ]]; then
@@ -240,6 +242,7 @@ find ./examples ./test -type f -a \( \
      -o -name '*.sh' \
      -o -name '*.vtk' \
      -o -name '*.yml' \
+     -o -name '*.yml.in' \
      -o -name 'Build.*' \
      -o -name 'Dockerfile.*' \
      -o -name .dockerignore \
@@ -252,6 +255,7 @@ find ./examples ./test -type f -a \( \
      -o -path ./examples/spack/libfuse.patch \
      -o -path ./test/fixtures/README \
      -o -path ./test/gitlab.com/build-images \
+     -o -path ./test/gitlab.com/expand-matrices \
      -o -path ./test/gitlab.com/reviews-email \
      -o -path ./test/approved-trailing-whitespace \
      -o -path ./test/common.bash \
@@ -279,6 +283,7 @@ find . -type f -a \( \
         -name Makefile.am \
      -o -path ./autogen.sh \
      -o -path ./configure.ac \
+     -o -path ./misc/mkdir-p \
      -o -path ./misc/version \
      -o -path ./misc/m4/README \) | sort > /tmp/loc.build
 countem "BUILD SYSTEM" /tmp/loc.build

@@ -32,7 +32,8 @@ case $(uname -m) in
         ;;
 esac
 vset  ci_distro         "$(sed -En 's/^ID=(.+)$/\1/p' < /etc/os-release)"
-vset  ci_sudo           yes
+vset  ci_gc             gc-yes
+vset  ci_sudo           sudo-yes
 
 # Branch name is stored weirdly if merge request pipeline.
 if [[ $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME ]]; then

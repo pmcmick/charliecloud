@@ -1,0 +1,169 @@
+# WARNING: All jobs in this file are re-named per the manual matrix expansion
+# in expand-matrix.
+
+include:
+  local: test/gitlab.com/base.yml
+
+# Build and install Charliecloud.
+build@:
+  extends: [.base, .rules-quick]
+  needs: []
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes, gc-no]
+        ci_distro: [almalinux, alpine, debian]
+  script:
+    - mkdir _ci
+    - install.bash . _ci/from-git
+    - mkdir _ci/src-tar
+    - tar -C _ci/src-tar --strip=1 -xf charliecloud-*.tar.gz
+    - install.bash _ci/src-tar _ci/from-tar
+
+# Quick test to catch obvious failures quickly.
+quick@:
+  extends: [.base, .rules-quick]
+  needs: ["build@$ci_arch/$ci_gc/$ci_distro"]
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes, gc-no]
+        ci_distro: [almalinux, alpine, debian]
+  script:
+    - ch-test --scope quick all
+    - cache.bash save --no-pack
+
+# ch-image without cache as well as other builders are not tested as broadly.
+all-lite@:
+  extends: [.base, .rules-standard]
+  needs: ["quick@$ci_arch/$ci_gc/$ci_distro"]
+  variables:
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: disabled
+    ci_gc: gc-yes
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_distro: [almalinux, alpine, debian]
+        CH_TEST_BUILDER: [ch-image]
+  script:
+    - ch-test all
+
+# Heat up the build cache for the cacheful ch-image modes.
+ch-image-cache-heat@:
+  extends: [.base, .rules-standard]
+  needs: ["quick@$ci_arch/$ci_gc/$ci_distro"]
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes, gc-no]
+        ci_distro: [almalinux, alpine, debian]
+  script:
+    - cache.bash restore quick
+    - ch-test build-images
+    - cache.bash save --no-pack
+
+# Try to get thorough coverage with cacheful ch-image.
+all-ch-image@:
+  extends: [.base, .rules-standard]
+  needs: ["ch-image-cache-heat@$ci_arch/$ci_gc/$ci_distro"]
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_IMAGE_CACHE: enabled
+    ci_sudo: sudo-yes
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes]
+        ci_distro: [almalinux, alpine, debian]
+        ci_prefix:
+          - .
+          - _ci/from-git
+          - _ci/src-tar
+          - _ci/from-tar
+        CH_TEST_PACK_FMT: [squash-mount]
+      - ci_arch: [amd64]
+        ci_gc: [gc-no]
+        ci_distro: [almalinux, alpine, debian]
+        ci_prefix: [.]
+        CH_TEST_PACK_FMT: [squash-mount]
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes]
+        ci_distro: [debian]
+        ci_prefix: [.]
+        CH_TEST_PACK_FMT: [squash-unpack, tar-unpack]
+  script:
+    - cache.bash restore ch-image-cache-heat
+    # validate config
+    - ch-test --is-pedantic all
+    - if [[ $ci_sudo = sudo-yes ]]; then ch-test --is-sudo all; fi
+    # run test suite
+    - ch-test all
+    - |
+      [[ $(cat "/tmp/ch-test.tmp.$(id -un)/rootemu") = no ]]
+    # done
+    - |
+      if [[    $CH_TEST_PACK_FMT = squash-mount \
+            && $ci_prefix = . ]]; then
+          cache.bash save
+      fi
+
+# nVidia GPU tests.
+# Note: no ARM nVidia runners as of 2025-05-30.
+gpu-nvidia:
+  extends: [.base, .rules-standard]
+  needs: ["all-ch-image@$ci_arch/$ci_gc/$ci_distro/$ci_prefix/$CH_TEST_PACK_FMT"]
+  image: $CI_REGISTRY_IMAGE/ci_nvidia:$CI_COMMIT_REF_NAME
+  tags: [saas-linux-medium-amd64-gpu-standard]
+  variables:
+    ci_arch: amd64
+    ci_gc: gc-yes
+    ci_distro: debian
+    ci_prefix: "."
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  script:
+    - cache.bash restore all-ch-image
+    - ls -lhR /usr/local/nvidia
+    - cat /proc/driver/nvidia/version
+    - sudo ldconfig
+    - nvidia-smi
+    - nvidia-ctk --version
+    - ls -lh /var/tmp
+    - ls -lh /var/tmp/pck
+    - ch-image build -f examples/Dockerfile.nvidia examples
+    - ch-convert nvidia $CH_TEST_TARDIR/nvidia.sqfs
+    - mkdir $CH_TEST_IMGDIR
+    - ln -s $CH_TEST_TARDIR/debian_12ch.sqfs $CH_TEST_IMGDIR/debian_12ch
+    - ln -s $CH_TEST_TARDIR/nvidia.sqfs $CH_TEST_IMGDIR/nvidia
+    - ch-test --scope full -f test/run/cdi.bats
+
+
+# rootemu tests are rather lengthy by themselves
+# FIXME: just skip for now
+#rootemu:
+#  extends: .test
+#  needs: [cacheful]
+#  variables:
+#    ci_sudo: sudo-yes
+#    CH_TEST_BUILDER: ch-image
+#    CH_TEST_PACK_FMT: squash-mount
+#    CH_IMAGE_CACHE: enabled
+#  parallel:
+#    matrix:
+#      - ci_arch: [amd64]
+#  script:
+#    - cache.bash restore cacheful
+#    - ch-test rootemu
+#    - |
+#      [[ $(cat "/tmp/ch-test.tmp.$(id -un)/rootemu") = yes ]]
+

@@ -28,7 +28,7 @@ mylib_DATA = contributors.bash \
 # version of Lark adds a file and we omit it here by mistake, the tests will
 # catch it. To get this list:
 #
-# $ (cd lib && find lark lark-*.dist-info -xtype f) | LC_ALL=C sort | sed -E 's/$/ \\/'
+# $ (cd lib && find lark lark-*.dist-info -type f) | LC_ALL=C sort | sed -E 's/$/ \\/'
 #
 # Then, copy-n-paste & remove the last backslash. PROOFREAD YOUR DIFF!!!
 

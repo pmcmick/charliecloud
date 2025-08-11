@@ -6,8 +6,17 @@
 
 . "$(dirname "$0")"/base.bash
 
-prefox=$(realpath "$2")  # I like this typo and am rolling with it. 😂
-cd "$1" || exit 1        # satisfy ShellCheck
+# Fool Shellcheck into thinking these variables that come from CI are set.
+# shellcheck disable=SC2034
+if false; then
+    ci_gc=
+fi
+
+if [[ -n $2 ]]; then
+    prefox=$(realpath "$2")  # I like this typo and am rolling with it. 😂
+    prefox_arg="--prefix=$prefox"
+fi
+cd "$1" || exit 1            # satisfy ShellCheck
 
 
 # Configure.
@@ -17,19 +26,20 @@ if [[ $CH_TEST_PACK_FMT = squash-mount ]]; then
 else
     squashfuse=no
 fi
+gc=${ci_gc#*-}  # remove “gc-” prefix
 
 if [[ ! -f ./configure ]]; then
     ./autogen.sh
 fi
 
-./configure --prefix="$prefox" --with-squashfuse=$squashfuse
+./configure "$prefox_arg" --with-squashfuse=$squashfuse --with-gc="$gc"
 
 
 # Validate configure output.
 
 clrequire 'documentation: yes'
 
-clrequire 'garbage collection: yes'
+clrequire "garbage collection: $gc"
 clrequire 'JSON features: yes'
 
 if [[ $CH_TEST_BUILDER = ch-image ]]; then
@@ -64,7 +74,9 @@ make dist
 ls -lh charliecloud-*.tar.gz
 
 # Install.
-sudo make install
-echo "$prefox"
-ldd "$prefox"/bin/ch-run
-"$prefox"/bin/ch-run --version
+if [[ -n $prefox ]]; then
+    sudo make install
+    echo "$prefox"
+    ldd "$prefox"/bin/ch-run
+    "$prefox"/bin/ch-run --version
+fi

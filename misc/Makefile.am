@@ -1,1 +1,1 @@
-EXTRA_DIST = grep loc version
+EXTRA_DIST = grep loc mkdir-p version

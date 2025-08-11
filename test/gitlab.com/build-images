@@ -96,28 +96,7 @@ else
 fi
 echo "registry:      $regy"
 
-# Architecture. Don’t we love how uname(1), Docker, and nVidia all disagree on
-# arch names?
-#
-# Also, nVidia versions. These must be manually curated AFAICT to match what’s
-# on the GitLab.com CI runners. The packages we need are not in the Debian 12
-# repo but these seem to work.
-case $(uname -m) in
-    x86_64)
-        arch=amd64
-        #nv_distro=ubuntu2204/x86_64
-        #nv_version=535.161.07
-        ;;
-    aarch64)
-        arch=arm64
-        #nv_distro=ubuntu2204/sbsa
-        #nv_version=535
-        ;;
-    *)
-        echo "error: unknown architecture: $(uname -m)" 1>&2
-        exit 1
-        ;;
-esac
+arch=$(arch.sh)
 echo "architecture:  $arch"
 #echo "nv distro:     $nv_distro"
 
@@ -150,10 +129,12 @@ for df in "$@"; do
             exit 1
         fi
         echo 'no, building and pushing ...'
-        build -t "$ref_digest" -f "$df" \
+        context=$(dirname "$df")
+        echo "context:   $context"
+        build --pull -t "$ref_digest" -f "$df" \
               --build-arg=regy="$regy/" \
               --build-arg=branch="$branch" \
-               .
+              "$context"
         docker tag "$ref_digest" "$name:$branch"  # for local use
         docker push "$ref_digest"
     fi

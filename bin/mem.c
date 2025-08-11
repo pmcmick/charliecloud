@@ -71,6 +71,7 @@
 /** Function prototytpes (private) **/
 
 ssize_t kB(ssize_t byte_ct);
+
 #if defined(HAVE_GC) && !defined(HAVE_GC_SET_MARKERS_COUNT)
 void GC_set_markers_count(unsigned int ct);
 #endif

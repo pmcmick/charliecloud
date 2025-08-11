@@ -107,7 +107,7 @@ EXTRA_DIST = $(testfiles) \
              docs-sane.py.in \
              doctest.py.in \
              force-auto.py.in \
-	     make-perms-test.py.in \
+             make-perms-test.py.in \
              order-py.py.in
 EXTRA_SCRIPTS = $(sobuilts)
 

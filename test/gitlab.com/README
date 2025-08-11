@@ -179,7 +179,7 @@ Matrix dimensions with variable names and possible values:
 
      Linux distribution. The main considerations are compiler and libc.
 
-  5. ci_sudo (sudo_yes, sudo_no)
+  5. ci_sudo (sudo-yes, sudo-no)
 
      Whether the “charlie” user that the tests run as has sudo for the test
      suite. The images set up the user with sudo and then “before_script”

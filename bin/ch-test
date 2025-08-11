@@ -4,12 +4,21 @@
 
 set -e
 
-# Set the locale so we have predictable sorting. However, ch-image crashes on
-# Python 3.6 in locale “C” (see issues #970 and #1262), which is the only
-# locale guaranteed to be available, so use a UTF-8 locale if available. This
-# means tests will fail on Python 3.6 systems without this UTF-8 locale.
-if [[ $(locale -a) = *en_US.utf8* ]]; then
-    export LC_ALL=en_US.utf8
+# Sanitize environment. This maybe should be an allow-list?
+for name in $(env | sed -E 's/=.*$//' | grep -E '^(CC|LIBS|.*FLAGS)$'); do
+    echo 'warning: unsetting $'"$name"
+    unset -v "$name"
+done
+
+# Set a known locale so we have predictable sorting. A UTF-8 encoding is
+# important because Bash assumes ASCII otherwise (i.e., glob “?” won’t match
+# multi-byte characters unless the locale contains a multi-byte encoding. The
+# assumption here is that C.UTF-8 is more broadly available than any
+# human-facing locale (e.g., en_US.UTF-8). Falling back to C probably means
+# the tests won’t pass. In general, locale causes a lot of pain, so good luck
+# (e.g., see issues #970 and #1262).
+if ( locale -a | grep -Eqi '^C.UTF-?8' ); then
+    export LC_ALL=C.UTF-8
 else
     export LC_ALL=C
 fi

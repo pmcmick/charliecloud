@@ -31,7 +31,12 @@ depfails = []  # 👻
 
 import filesystem as fs
 import registry as rg
-import version
+# Lazy-fail so this module can be imported even without building Charliecloud,
+# e.g. in build and CI scripts.
+try:
+   import version
+except ModuleNotFoundError:
+   pass
 
 
 ## Enums ##

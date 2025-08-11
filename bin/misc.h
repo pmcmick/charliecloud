@@ -24,6 +24,12 @@
 #define FN_BLOCKED(...) \
         _Pragma("GCC error \"function blocked; see Contributor's Guide\"")
 
+/* FNM_EXTMATCH is a GNU extension to support extended globs in fnmatch(3). If
+   not available, define as 0 to ignore this flag. */
+#ifndef HAVE_FNM_EXTMATCH
+#define FNM_EXTMATCH 0
+#endif
+
 
 /** Types **/
 

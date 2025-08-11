@@ -105,9 +105,9 @@ if ENABLE_HTML
 install-data-hook:
 	cp -r html/_sources $(DESTDIR)$(htmldir)/html
 	cp -r html/_static $(DESTDIR)$(htmldir)/html
-	find $(DESTDIR)$(htmldir)/html/_sources -xtype f -exec chmod 644 {} \;
-	find $(DESTDIR)$(htmldir)/html/_static -xtype d -exec chmod 755 {} \;
-	find $(DESTDIR)$(htmldir)/html/_static -xtype f -exec chmod 644 {} \;
+	find $(DESTDIR)$(htmldir)/html/_sources -type f -exec chmod 644 {} \;
+	find $(DESTDIR)$(htmldir)/html/_static -type d -exec chmod 755 {} \;
+	find $(DESTDIR)$(htmldir)/html/_static -type f -exec chmod 644 {} \;
 
 uninstall-hook:
 	   test -d $(DESTDIR)$(htmldir)/html/_sources \

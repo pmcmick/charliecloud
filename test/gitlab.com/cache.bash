@@ -11,7 +11,7 @@
 . "$(dirname "$0")"/base.bash
 
 cd / || exit 1
-job=$CI_JOB_GROUP_NAME
+job=$(echo "$CI_JOB_GROUP_NAME" | sed -E 's|^([^@]+)(@.*)$|\1|')
 pack_dir_include=yes
 artifact_type=application/vnd.oci.image.config.v1+json  # works, dunno why
 
@@ -29,6 +29,7 @@ for arg in "$@"; do
     esac
     shift
 done
+echo "job: $job"
 
 declare -a saved_dirs
 saved_dirs+=( "${CH_IMAGE_STORAGE#/}/bucache" )
@@ -38,11 +39,16 @@ fi
 echo "$mode: ${saved_dirs[*]}"
 
 #shellcheck disable=SC2154
-img=$(printf 'cic:%s_%s_%s_%s_%s' "$ci_distro" \
-                                  "$ci_arch" \
-                                  "$(echo "$ci_branch" | tr -cd A-Za-z)" \
-                                  "$CI_COMMIT_SHORT_SHA" \
-                                  "$job")
+img=$(printf 'cic:%s_%s_%s_%s_%s_%s' "$ci_distro" \
+                                     "$ci_gc" \
+                                     "$ci_arch" \
+                                     "$ci_branch" \
+                                     "$CI_COMMIT_SHORT_SHA" \
+                                     "$job")
+echo "img raw: $img"
+img=$(  echo "$img" \
+      | tr '[:upper:]' '[:lower:]' \
+      | sed -E 's/[^a-z0-9_.:-]/./g')
 ref=$CI_REGISTRY_IMAGE/$img
 echo "ref: $ref"
 

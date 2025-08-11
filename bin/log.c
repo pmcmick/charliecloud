@@ -69,7 +69,8 @@ size_t warnings_offset = 0;
 /** Function prototypes (private) **/
 
 void msgv(enum log_level level, const char *file, int line, int errno_,
-          const char *fmt, va_list ap);
+          const char *fmt, va_list ap)
+         __attribute__ ((format (printf, 5, 0)));
 
 
 /** Functions **/
