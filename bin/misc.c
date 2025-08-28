@@ -82,11 +82,10 @@ void run_wait(char *cmd, char *pathx, char **args2, ...)
       char *arg, *path;
       va_list ap;
 
-      // set $PATH for execvpe(3)
-      env_saved = NULL;
-      list_cat((void **)&env_saved, environ, sizeof(char *));
-      path = cats(3, env_get("PATH", NULL), (pathx == NULL ? "" : ":"), pathx);
-      env_set("PATH", path, false);
+      // append pathx for execvpe(3)
+      env_saved = list_copy(environ, sizeof(environ[0]));
+      path = cats(3, getenv("PATH"), (pathx == NULL ? "" : ":"), pathx);
+      setenv("PATH", path, true);
       DEBUG("run_wait: PATH=%s", path);
 
       // prepare command arguments

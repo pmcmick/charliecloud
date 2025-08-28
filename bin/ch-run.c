@@ -53,7 +53,7 @@ struct log_color_synonym {
 
 /** Function prototypes **/
 
-bool get_first_env(char **array, char **name, char **value);
+bool getenv_first(char **array, char **name, char **value);
 void hooks_env_install(struct args *args);
 int join_ct(int cli_ct);
 char *join_tag(char *cli_tag);
@@ -162,7 +162,6 @@ const struct argp argp = { options, parse_opt, args_doc, usage };
 
 /** Global variables **/
 
-extern char **environ;  // see environ(7)
 extern char *warnings;
 
 
@@ -199,10 +198,12 @@ int main(int argc, char *argv[])
          .container_gid = getegid(),
          .container_uid = geteuid(),
          .env_expand = true,
+         .environ = list_copy(environ, sizeof(environ[0])),
          .hooks_host = list_new(0, sizeof(struct hook)),
          .hooks_guest = list_new(0, sizeof(struct hook)),
          .host_home = NULL,
          .img_ref = NULL,
+         .initial_dir = NULL,
          .newroot = NULL,
          .join = false,
          .join_ct = 0,
@@ -216,38 +217,35 @@ int main(int argc, char *argv[])
       },
 #ifdef HAVE_JSON
       .cdi = (struct cdi_config){
-         .spec_dirs = list_new_strings(':', env_get("CH_RUN_CDI_DIRS",
-                                                    "/etc/cdi:/var/run/cdi")),
+         .spec_dirs = cdi_spec_dirs_default(),
          .res_all_p = false,
          .ids = list_new(0, sizeof(char *)),
       },
 #endif
       .env_options = list_new(0, sizeof(struct env_option)),
-      .initial_dir = NULL,
       .log_color = LL_COLOR_AUTO,
       .log_test = LL_TEST_NONE,
       .storage_dir = storage_default(),
       .unsafe = false
    };
 
-   /* I couldn't find a way to set argp help defaults other than this
+   /* I couldn’t find a way to set argp help defaults other than this
       environment variable. Kludge sets/unsets only if not already set. */
-   if (env_get("ARGP_HELP_FMT", NULL))
+   if (getenv("ARGP_HELP_FMT"))
       argp_help_fmt_set = true;
    else {
       argp_help_fmt_set = false;
-      env_set("ARGP_HELP_FMT", "opt-doc-col=27,no-dup-args-note", false);
+      setenv("ARGP_HELP_FMT", "opt-doc-col=27,no-dup-args-note", false);
    }
    Z__ (argp_parse(&argp, argc, argv, 0, &arg_next, &args));
    if (!argp_help_fmt_set)
-      env_unset("ARGP_HELP_FMT");
+      unsetenv("ARGP_HELP_FMT");
 
    logging_init(args.log_color, args.log_test);
    mem_log("init");
 #ifdef HAVE_JSON
    json_init();
 #endif
-
 
    if (arg_next >= argc - 1) {
       fprintf(stderr, "usage: ch-run [OPTION...] IMAGE -- COMMAND [ARG...]\n");
@@ -293,7 +291,7 @@ int main(int argc, char *argv[])
    for (int i = 0; i < argc - arg_next; i++)
       c_argv[i] = argv[i + arg_next];
 
-   host_tmp = env_get("TMPDIR", "/tmp");  // global in misc.c
+   host_tmp = getenv_df("TMPDIR", "/tmp");  // global in misc.c
 
    VERBOSE("verbosity: %d", verbose);
    VERBOSE("image: %s", args.c.img_ref);
@@ -317,26 +315,11 @@ int main(int argc, char *argv[])
 
    hooks_env_install(&args);
    containerize(&args.c);
-   run_user_command(c_argv, args.initial_dir);  // does not return
+   run_user_command(&args.c, c_argv);  // doesn’t return, even on error
 }
 
 
 /** Supporting functions **/
-
-/* Find the first environment variable in array that is set; put its name in
-   *name and its value in *value, and return true. If none are set, return
-   false, and *name and *value are undefined. */
-bool get_first_env(char **array, char **name, char **value)
-{
-   for (int i = 0; array[i] != NULL; i++) {
-      *name = array[i];
-      *value = env_get(*name, NULL);
-      if (*value != NULL)
-         return true;
-   }
-
-   return false;
-}
 
 /* Set the default environment variables that come before the user-specified
    environment changes. d must be NULL. */
@@ -347,22 +330,22 @@ void hook_envs_def_first(struct container *c, void *d)
 
    // $HOME: If --home, set to “/home/$USER”.
    if (c->host_home)
-      env_set("HOME", cat("/home/", username), false);
+      cenv_set(c, "HOME", path_join("/home", username));
    else if (path_exists("/root", NULL, true))
-      env_set("HOME", "/root", false);
+      cenv_set(c, "HOME", "/root");
    else
-      env_set("HOME", "/", false);
+      cenv_set(c, "HOME", "/");
 
    // $PATH: Append /bin if not already present.
-   vold = env_get("PATH", NULL);
+   vold = cenv_get(c, "PATH");
    if (vold == NULL)
       WARNING("$PATH not set");
    else if (strstr(vold, "/bin") != vold && !strstr(vold, ":/bin"))
-      env_set("PATH", cat(vold, ":/bin"), false);
+      cenv_set(c, "PATH", cat(vold, ":/bin"));
 
    // Unset.
-   env_unset("TMPDIR");
-   env_unset("GC_MARKERS");
+   cenv_unset(c, "TMPDIR");
+   cenv_unset(c, "GC_MARKERS");
 }
 
 /* Set the default environment variables that come after the user-specified
@@ -370,7 +353,7 @@ void hook_envs_def_first(struct container *c, void *d)
 void hook_envs_def_last(struct container *c, void *d)
 {
    T__ (d == NULL);
-   env_set("CH_RUNNING", "Weird Al Yankovic", false);
+   cenv_set(c, "CH_RUNNING", "Weird Al Yankovic");
 }
 
 /* Install hooks for environment variable changes. */
@@ -453,7 +436,7 @@ int join_ct(int cli_ct)
       goto end;
    }
 
-   if (get_first_env(JOIN_CT_ENV, &ev_name, &ev_value)) {
+   if (getenv_first(JOIN_CT_ENV, &ev_name, &ev_value)) {
       VERBOSE("join: peer group size from %s", ev_name);
       j = parse_int(ev_value, true, ev_name);
       goto end;
@@ -477,7 +460,7 @@ char *join_tag(char *cli_tag)
       goto end;
    }
 
-   if (get_first_env(JOIN_TAG_ENV, &ev_name, &ev_value)) {
+   if (getenv_first(JOIN_TAG_ENV, &ev_name, &ev_value)) {
       VERBOSE("join: peer group tag from %s", ev_name);
       tag = ev_value;
       goto end;
@@ -584,7 +567,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
          FATAL(-1, "unknown feature: %s", arg);
       break;
    case -12: // --home
-      Tf_ (args->c.host_home = env_get("HOME", NULL), "--home: $HOME not set");
+      Tf_ (args->c.host_home = getenv("HOME"), "--home: $HOME not set");
       if (args->c.overlay_size == NULL) {
          VERBOSE("--home specified; also setting --write-fake");
          args->c.overlay_size = WRITE_FAKE_DEFAULT;
@@ -659,7 +642,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
       }
       break;
    case 'c':  // --cd
-      args->initial_dir = arg;
+      args->c.initial_dir = arg;
       break;
 #ifdef HAVE_JSON
    case 'd': {  // --cdi
@@ -779,12 +762,8 @@ void privs_verify_invoking()
 /* Return default path to the storage directory. */
 char *storage_default(void)
 {
-   char *storage = env_get("CH_IMAGE_STORAGE", NULL);
-
-   if (storage == NULL)
-      storage = asprintf_ch("/var/tmp/%s.ch", username);
-
-   return storage;
+   return getenv_df("CH_IMAGE_STORAGE",
+                    asprintf_ch("/var/tmp/%s.ch", username));
 }
 
 /* Enable the overlay if not already enabled. */

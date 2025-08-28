@@ -147,8 +147,6 @@ char *getdelim_ch(FILE *fp, char delim)
          break;
    }
 
-
-
    if (bytes_read >= 1 && buf[bytes_read-1] == delim)  // found delimiter
       buf[bytes_read-1] = '\0';  // replace delimiter with terminator
    else {
@@ -421,7 +419,7 @@ bool path_subdir_p(const char *base, const char *path)
    if (streq(base, "/"))  // below logic breaks if base is root
       return true;
 
-   return (   !strncmp(base, path, base_len)
+   return (   streqn(base, path, base_len)
            && (path[base_len] == '/' || path[base_len] == 0));
 }
 

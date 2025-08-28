@@ -78,7 +78,7 @@ load ../common
     #
     #   SC2030  lost variable modification in subshell
     #   SC2031  same as SC2030
-    scope standard
+    scope quick
     arch_exclude ppc64le  # no ShellCheck pre-built
     # Only do this test in build directory; the reasoning is that we don’t
     # alter the shell scripts during install enough to re-test, and it means

@@ -108,6 +108,21 @@ void list_cat(void **dst, void *src, size_t size)
    memset(*dst + (ct_dst+ct_src)*size, 0, size);  // set new terminator
 }
 
+/** Copy a list.
+
+      @param src   List to copy.
+
+      @param size  Size of items in the lists.
+
+    @returns a shallow copy of @p src, i.e., if the contents of @p is
+    pointers, the buffers they point to are shared with the original list. */
+void *list_copy(void *src, size_t size)
+{
+   void *dst = NULL;
+   list_cat(&dst, src, size);
+   return dst;
+}
+
 /* Return the number of elements of size size in list *ar, not including the
    terminating zero element. */
 size_t list_count(void *ar, size_t size)

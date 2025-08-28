@@ -28,4 +28,5 @@ struct env_var *cdi_envs_get(const char *id);
 void cdi_init(struct cdi_config *cf);
 void cdi_hooks_install(struct container *c);
 char *cdi_resid_canonicalize(const char *id);
+char **cdi_spec_dirs_default();
 void json_init(void);

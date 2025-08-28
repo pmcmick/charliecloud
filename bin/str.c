@@ -227,10 +227,10 @@ char *replace_char(const char *s, char old, char new)
 
     @param del[in]  Delimiter to split on.
 
-    @p a and @p b point into a newly allocated buffer and
-    @p str is left unchanged. This is the *same* buffer, so the parts can be
-    re-joined by setting @c *(*b-1) to @p del. The point here is to provide an
-    easier wrapper for @c strsep(3). */
+    @p a and @p b point into a newly allocated buffer, and @p str is left
+    unchanged. This is the *same* buffer, so the parts can be re-joined by
+    setting @c *(*b-1) to @p del. The point here is to provide an easier
+    wrapper for @c strsep(3). */
 void split(char **a, char **b, const char *str, char del)
 {
    char delstr[2] = { del, 0 };
@@ -256,7 +256,11 @@ char *strdup_ch(const char *s)
    return dst;
 }
 
-/** Return true if strings @p a and @p b are equal, false otherwise.
+/** Test equality of two strings.
+
+      @param a,b  Strings to compare. May not be @c NULL.
+
+    @returns True if @p a and @p b are equal, false otherwise.
 
     TL;DR: I got burned by @c strcmp(3)’s confusing inverted return value one
     too many times */
@@ -267,6 +271,24 @@ bool streq(const char *a, const char *b)
 #undef strcmp
    return !strcmp(a, b);
 #define strcmp strcmp_error
+}
+
+/** Test equality of first @p n bytes of two strings.
+
+      @param a,b  Strings to compare. May not be @c NULL.
+
+      @param n    Maximum number of bytes to compare.
+
+    @returns True if @a and @p are equal through the first @p n bytes, false otherwise. If no bytes are compared, i.e. @p n is zero, return true.
+
+    This is equivalent to @c streq() if either input’s length is less than or equal to @n bytes. */
+bool streqn(const char *a, const char *b, size_t n)
+{
+   T__ (a && b);
+
+#undef strncmp
+   return !strncmp(a, b, n);
+#define strncmp strncmp_error
 }
 
 /* Append null-terminated string “str” to the memory buffer “offset” bytes

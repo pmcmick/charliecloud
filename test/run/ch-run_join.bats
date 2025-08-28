@@ -489,3 +489,25 @@ unset_vars () {
         false
     fi
 }
+
+@test 'ch-run --join: environment variables' {
+    unset_vars
+    ipc_clean_p
+
+    # Ensure the environment varible is set in both winner and loser to the
+    # value specified in the winner.
+    run sh - <<EOF
+for i in 1 2; do
+    ch-run --join-ct=2 --join-tag=foo --set-env=QUINCY=wofford\$i $ch_timg -- \
+      sh -c 'env | grep -F QUINCY=; sleep 3' &
+    sleep 1
+done
+wait
+EOF
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ $(echo "$output" | grep -Ec '^QUINCY=wofford1$') -eq 2 ]]
+
+    ipc_clean_p
+}
+

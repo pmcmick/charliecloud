@@ -48,11 +48,13 @@ struct container {
    struct bind *binds;
    gid_t container_gid;  // GID to use in container
    uid_t container_uid;  // UID to use in container
+   char **environ;       // container environment
    bool env_expand;      // expand variables in --set-env
    struct hook *hooks_host;   // before pivot_root(2)
    struct hook *hooks_guest;  // after pivot_root(2)
    char *host_home;      // if --home, host path to user homedir, else NULL
    char *img_ref;        // image description from command line
+   char *initial_dir;    // path of initial CWD of user command
    char *newroot;        // path to new root directory
    bool join;            // is this a synchronized join?
    int join_ct;          // number of peers in a synchronized join
@@ -86,4 +88,4 @@ void hook_add(struct hook **hook_list, enum hook_dup dup,
 void hooks_run(struct container *c, const char *tag, struct hook *hook_list);
 enum img_type image_type(const char *ref, const char *images_dir);
 char *img_name2path(const char *name, const char *storage_dir);
-noreturn run_user_command(char *argv[], const char *initial_dir);
+noreturn run_user_command(struct container *c, char *argv[]);

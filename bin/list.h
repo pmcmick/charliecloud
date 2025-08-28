@@ -49,6 +49,7 @@
 
 void list_append(void **ar, void *new, size_t size);
 void list_cat(void **dst, void *src, size_t size);
+void *list_copy(void *src, size_t size);
 size_t list_count(void *ar, size_t size);
 void list_dedup_strings(char **ar);
 void *list_new_strings(char delim, const char *s);

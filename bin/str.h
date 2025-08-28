@@ -15,6 +15,7 @@
 #define asprintf FN_BLOCKED
 #define strdup FN_BLOCKED
 #define strcmp FN_BLOCKED
+#define strncmp FN_BLOCKED
 #define vasprintf FN_BLOCKED
 
 
@@ -32,6 +33,7 @@ char *replace_char(const char *str, char old, char new);
 void split(char **a, char **b, const char *str, char del);
 char *strdup_ch(const char *src);
 bool streq(const char *a, const char *b);
+bool streqn(const char *a, const char *b, size_t n);
 size_t string_append(char *addr, char *str, size_t size, size_t offset);
 char *vasprintf_ch(const char *fmt, va_list ap)
                   __attribute__ ((format (printf, 1, 0)));

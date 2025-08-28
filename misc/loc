@@ -20,10 +20,6 @@
 #      Dockerfile.*). So we list all the Dockerfiles we have manually in the
 #      language definitions.
 #
-#   4. To debug “cloc ignoring wrong number of files”: just look in
-#      /tmp/loc.ignored.out. However, you need cloc 1.84 or higher because of
-#      cloc issue #401 [1]; otherwise the file is empty.
-#
 # [1]: https://github.com/AlDanial/cloc/issues/401
 
 set -e -o pipefail
@@ -34,18 +30,18 @@ cd "$(dirname "$0")"/..
 countem () {
     msg=$1
     infile=$2
-    outfile=${2}.out
     catfile=${2}.cat
-    ignore_ct=${3:-0}
-    nolist=$4
+    ignore_expected=${3:-0}
+    list=$4
     echo
     echo "*** $msg ***"
     #cat "$infile"
+    rm -f /tmp/loc.ignore.out
     cloc --force-lang-def=/dev/stdin \
          --categorized="$catfile" \
          --list-file="$infile" \
-         --ignored=/tmp/loc.ignored.out \
-         <<'EOF' > "$outfile"
+         --ignored=/tmp/loc.ignore.out \
+         <<'EOF'
 Bash
     filter remove_matches ^\s*#
     filter remove_inline #.*$
@@ -190,15 +186,23 @@ YAML
     extension yml.in
     3rd_gen_scale 0.90
 EOF
-    if [[ -z $nolist ]]; then
+    if [[ -n $list ]]; then
         cat "$catfile"
     fi
-    cat "$outfile"
-    if ! grep -Eq "\b${ignore_ct} files ignored" "$outfile"; then
+    # Counting the number of ignored files is a problem because (1) before
+    # 1.84, the list of ignored files was empty [1], but (2) starting with
+    # 1.98, --quiet is assumed if stdin is not a TTY and there’s no way to get
+    # the previous behavior, so you can no longer look at the output. I
+    # couldn’t think of anything better than to assume the ≥1.98 behavior,
+    # which is probably OK since that came out in Sept. 2019.
+    #
+    # [1]: https://github.com/AlDanial/cloc/issues/401
+    ignore_actual=$(cat /tmp/loc.ignore.out | grep -c . || true)
+    if [[ $ignore_expected -ne $ignore_actual ]]; then
         grep -F '(unknown)' "$catfile" || true
         echo
-        echo "🚨🚨🚨 cloc ignoring wrong number of files; expected ${ignore_ct} 🚨🚨🚨"
-        cat /tmp/loc.ignored.out
+        echo "🚨🚨🚨 cloc ignoring wrong number of files; expected ${ignore_expected}, actual ${ignore_actual} 🚨🚨🚨"
+        cat /tmp/loc.ignore.out
         exit 1
     fi
 }
@@ -334,7 +338,7 @@ find . \(   -path ./.git \
          -prune -o -type f -print \
   | sort > /tmp/loc.all
 cat /tmp/loc.{all,ignored} | sort | uniq -u > /tmp/loc.total
-countem "TOTAL" /tmp/loc.total 0 nolist
+countem "TOTAL" /tmp/loc.total
 
 # test for files we forgot
   cat /tmp/loc.{program,test,doc,build,packaging,misc,ignored,all} \

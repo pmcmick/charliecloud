@@ -16,6 +16,7 @@
 
 /** Disallowed library functions **/
 
+#define getcwd FN_BLOCKED
 #define getdelim FN_BLOCKED
 #define realpath FN_BLOCKED
 #define dirname FN_BLOCKED

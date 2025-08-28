@@ -125,7 +125,7 @@ long time_collecting_prev = 0;
 void GC_set_markers_count(unsigned int ct)
 {
    T__ (ct == 1);  // only value we call it with
-   env_set("GC_MARKERS", "1", false);
+   setenv("GC_MARKERS", "1", true);
 }
 #endif
 

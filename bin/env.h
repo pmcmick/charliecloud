@@ -24,20 +24,20 @@ struct env_var {
 
 /** Disallowed functions **/
 
-#define getenv FN_BLOCKED
-#define setenv FN_BLOCKED
-#define unsetenv FN_BLOCKED
-
 
 /** Function prototypes **/
 
+char *cenv_get(struct container *c, const char *name);
+void cenv_set(struct container *c, const char *name, const char *value);
+void cenv_unset(struct container *c, const char *name);
+void cenvs_set(struct container *c, const struct env_var *envs);
+void cenvs_unset(struct container *c, const char *glob);
 struct env_var *env_file_read(const char *path, int delim);
-char *env_get(const char *name, char *value_default);
+char *environ_serialize(char **env, size_t *byte_ct);
+char **environ_unserialize(char *buf, size_t byte_ct);
 struct env_var env_parse(const char *line, const char *path, size_t lineno);
-void env_set(const char *name, const char *value, const bool expand);
-void env_unset(const char *name);
 void envs_hook_set_file(struct container *c, void *d);
 void envs_hook_set(struct container *c, void *d);
 void envs_hook_unset(struct container *c, void *d);
-void envs_set(const struct env_var *envs, const bool expand);
-void envs_unset(const char *glob);
+char *getenv_df(const char *name, char *df);
+bool getenv_first(char **names, char **name, char **value);
