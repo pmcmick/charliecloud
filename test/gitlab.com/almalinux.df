@@ -170,7 +170,7 @@ RUN git config --global user.name 'Judit Polgár' \
 # when I go into the container and try. Even the test program in config.log
 # works. ???
 #WORKDIR /usr/local/src
-#RUN git clone https://gitlab.com/charliecloud/main.git charliecloud \
+#RUN git clone https://gitlab.com/charliecloud/charliecloud.git \
 # && cd charliecloud \
 # && ./autogen.sh \
 # && ./configure --with-gc=yes --with-json=yes --with-squashfuse=yes \

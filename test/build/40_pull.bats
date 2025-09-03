@@ -333,9 +333,9 @@ EOF
 }
 
 @test 'pull from public repo: gitlab.com' {
-    # https://gitlab.com/charliecloud/main/container_registry/8720624
+    # https://gitlab.com/charliecloud/charliecloud/container_registry/8720624
     public_repos_ok
-    ch-image pull registry.gitlab.com/charliecloud/main/ci_hello
+    ch-image pull registry.gitlab.com/charliecloud/charliecloud/ci_hello
 }
 
 @test 'pull from public repo: gcr.io' {

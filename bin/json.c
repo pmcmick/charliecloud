@@ -122,7 +122,7 @@ struct cdi_hook_parse cdi_hooks[] = {
    { 3, { "nvidia-ctk", "hook", "update-ldcache" },  (CHP)cdi_ldconfig_parse },
    // chmod(1) not needed in unprivileged containers; also this is an obsolete
    // workaround for a runc(1) bug [1].
-   // [1]: https://gitlab.com/charliecloud/main/-/merge_requests/1902#note_2337159332
+   // [1]: https://gitlab.com/charliecloud/charliecloud/-/merge_requests/1902#note_2337159332
    { 2, { "nvidia-cdi-hook",    "chmod" },           NULL },
    { 3, { "nvidia-ctk", "hook", "chmod" },           NULL },
    // We bind in the host’s complete /dev, which should already contain any

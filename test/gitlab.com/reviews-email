@@ -35,7 +35,7 @@ import gitlab  # a.k.a. python-gitlab
 ### Constants ###
 
 PAGE_LENGTH = 100            # max 100
-PROJECT_ID = os.environ.get("CI_PROJECT_ID", "charliecloud/main")
+PROJECT_ID = os.environ.get("CI_PROJECT_ID", "charliecloud/charliecloud")
 
 # Review request states appear to be undocumented; there is an example [1] but
 # nothing about what the possible values are. There is an open issue

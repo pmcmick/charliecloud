@@ -78,7 +78,7 @@ How do I learn more?
 
 * Documentation: https://hpc.github.io/charliecloud
 
-* GitLab repository: https://gitlab.com/charliecloud/main
+* GitLab repository: https://gitlab.com/charliecloud/charliecloud
 
 * Mailing lists: https://lists.charliecloud.io
 

@@ -92,7 +92,7 @@ build () {
 if [ -n "$CI_REGISTRY_IMAGE" ]; then
     regy=$CI_REGISTRY_IMAGE
 else
-    regy=registry.gitlab.com/charliecloud/main
+    regy=registry.gitlab.com/charliecloud/charliecloud
 fi
 echo "registry:      $regy"
 

@@ -33,7 +33,7 @@ To run the test suite interactively in such an environment:
 
   3. Run something pretty close the “test” job:
 
-       > cd /builds/charliecloud/main
+       > cd /builds/charliecloud/charliecloud
        > test/gitlab.com/testjob.sh
 
   4. Or, because you have an interactive shell, you can test whatever. The
