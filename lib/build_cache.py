@@ -57,6 +57,11 @@ GIT2DOT_MIN = (0, 8, 3)
 GIT_CONFIG = {
    # Do parallel checkouts with all cores.
    "checkout.workers":       "-1",
+   # Length of shortened commit digests. I don’t follow the math well, but if
+   # unconfigured the minimum is 7 and we do see more (e.g. in a repo with
+   # 213,000 objects). I hope 12 is sufficient; maybe that’s enough for 16
+   # million objects?
+   "core.abbrev":             "12",
    # Prioritize write speed over data safety; i.e., increase the risk of cache
    # corruption on system crash while (hopefully) decreasing write speed.
    "core.fsync":             "none",
@@ -1259,8 +1264,10 @@ class Enabled_Cache:
    def worktree_add(self, image, base):
       if (image.unpack_cache_linked):
          self.git_prepare(image.unpack_path, [], write=False)  # clean worktree
-         if (self.commit_hash_p(base) and base == self.worktree_head(image)):
-            ch.VERBOSE("already checked out: %s %s" % (image.unpack_path, base))
+         head = self.worktree_head(image)
+         ch.VERBOSE("%s: head %s, want %s" % (image.unpack_path, head, base))
+         if (self.commit_hash_p(base) and base == head):
+            ch.INFO("using existing image")
          else:
             ch.INFO("updating existing image ...")
             t = ch.Timer()
