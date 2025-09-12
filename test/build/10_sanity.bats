@@ -166,7 +166,7 @@ load ../common
 
 
 @test 'trailing whitespace' {
-    scope standard
+    scope quick
     [[ -z $CHTEST_INSTALLED ]] || skip 'build directory only'
 
     # Can’t use a here document to store the approved trailing-whitespace
@@ -183,7 +183,7 @@ load ../common
 
 
 @test 'python object order' {
-    scope standard
+    scope quick
     status_all=0
     for f in "$ch_lib"/*.py; do
         run ./order-py "$f"

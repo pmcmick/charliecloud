@@ -1344,7 +1344,6 @@ Notes:
    :code:`RUN`) and sometimes it’s captured for internal use (e.g., many
    :code:`git(1)` invocations).
 
-
 2. In the case of :code:`ch-run`, the user command is considered a subprocess,
    e.g. :code:`ch-run -q example -- echo foo` will produce no output.
 

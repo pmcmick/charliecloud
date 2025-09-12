@@ -174,7 +174,7 @@ html_favicon = "favicon.ico"
 # typographically correct entities.
 html_use_smartypants = True  # deprecated in 1.6.6
 smartquotes = True
-smartquotes_action = "qBD"   # quotes, en and em dashes, but not ellipses
+smartquotes_action = "q"     # smart quotes only
 
 # Custom sidebar templates, maps document names to template names.
 #html_sidebars = {}

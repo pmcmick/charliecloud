@@ -1,341 +1,200 @@
 Contributor’s guide
 *******************
 
-This section is notes on contributing to Charliecloud development. Currently,
-it is messy and incomplete. Patches welcome!
+We use a reasonably standard open source workflow somewhat resembling Scott
+Chacon’s “`GitHub Flow <https://scottchacon.com/2011/08/31/github-flow>`_”, though we use `GitLab <https://en.wikipedia.org/wiki/GitLab>`_:
 
-It documents public stuff only. If you are on the core team at LANL, also
-consult the internal documentation and other resources.
+* :code:`main` is stable (hopefully)
+* organize plans with prioritized, labeled issues
+* work on short-lived topic branches
+* use peer-reviewed merge requests (MRs) to manage the flow of changes into
+  :code:`main`
+
+This section explains the current workflow in more detail. The level of
+approximation and completeness here varies, but it’s a best-effort description
+of what actually happens, and it seemed useful to write down what we see as
+best practices. Some of this is automatically validated with CI. There have
+been previous workflows, and we have not updated closed issues and MRs.
+
+Related wiki pages:
+
+* `quick reference <https://gitlab.com/charliecloud/charliecloud/-/wikis/workflow_quick>`_
+* `issue reports <https://gitlab.com/charliecloud/charliecloud/-/wikis/issues>`_
+
+.. important::
+
+   “Imperfect” help is better than no help at all. While it does make things
+   easier and faster if external contributors follow the workflow, that’s a
+   lot to expect. Just do your best and it will be much appreciated. We’ll
+   wrangle logistics and/or help you figure it out.
 
 .. contents::
    :depth: 2
    :local:
 
-.. note::
 
-   We are interested in and will consider all good-faith contributions. While
-   it does make things easier and faster if you follow the guidelines here,
-   *they are not required*. We’ll either clean it up for you or walk you
-   through any necessary changes.
+Issues (work planning)
+======================
 
+We use issues to organize planned work. The issue body should describe the
+problem or desired feature, ideally following a “steps to reproduce, expected
+behavior, actual behavior, comments” format. Include the exact Charliecloud
+version in use, and any relevant logs (e.g. :code:`-v` or :code:`-vv`) are
+also very helpful.
 
-Workflow
-========
+The issue fields we use are listed below. Charliecloud team members should
+manage their own issues accordingly. The general public are more than welcome
+to label their issues if they like, but in practice this is rare, which is
+fine. Whoever triages the incoming issue should update the fields as needed.
+We do not use issue fields not listed below.
 
-We try to keep procedures and the Git branching model simple. Right now, we’re
-pretty similar to Scott Chacon’s “`GitHub Flow
-<https://scottchacon.com/2011/08/31/github-flow>`_”: Master is stable;
-work on short-lived topic branches; use pull requests to ask for merging; keep issues organized with tags and milestones.
+Important workflow notes
+------------------------
 
-The standard workflow is:
+**Triaging issues.** Issues and PRs submitted from outside should be
+acknowledged promptly: move them out of :code:`incoming`, update title/descriptions if needed, and set fields appropriately.
 
-  1. Propose a change in an issue.
+**Closing issues.** We close issues when the issue is actually resolved. It is
+OK for “stale” issues to sit around indefinitely awaiting this. Unlike many
+projects, we do not automatically close issues just because they’re old.  You
+are not going to have some bot yelling at you every 30 days.
 
-  2. Tag the issue with its kind (bug, enhancement, question).
+The reasoning is that we want a listing of deficiencies that’s as
+comprehensive as we can practically make it, and that includes issues we know
+about that haven’t had much or any recent attention. That is, Charliecloud is
+small enough (326 open issues as of this writing) to prune moot issues
+manually rather than assuming some level of arbitrary “staleness” implies
+mootness.
 
-  3. Get consensus on what to do and how to do it, with key information
-     recorded in the issue.
-
-  4. Submit a PR that refers to the issue.
-
-  5. Assign the issue to a milestone.
-
-  6. Review/iterate.
-
-  7. Project lead merges with “squash and merge”.
-
-Code review
------------
-
-**Issues and pull requests.** The typical workflow is:
-
-#. Propose a change in an issue.
-
-#. Get consensus on what to do, whether in the issue or elsewhere.
-
-#. Create a `pull request
-   <https://git-scm.com/book/en/v2/GitHub-Contributing-to-a-Project>`_ (PR)
-   for the implementation.
-
-#. Iterate the PR until consensus is reached to either merge or abandon.
-
-#. Merge or close the PR accordingly.
-
-The issue, not the PR, should be tagged and milestoned so a given change shows
-up only once in the various views.
-
-GitHub PRs have two states, which are often poorly labeled. These states and
-our interpretations are:
-
-* *Ready for review* (the green *Create pull request* button). This means that
-  the PR is ready to be merged once tests and code review pass. In-progress
-  PRs headed in that direction should also be in this state (i.e., the trigger
-  for review and possible merge is the review request, not a draft to
-  ready-for-review transition).
-
-* *Draft*. This means not ready for merge even if tests and review pass.
-  (GitLab would indicate this with a :code:`WIP:` prefix in the title.)
-
-**Stand-alone PRs.** If consensus is obtained through other means, e.g.
-out-of-band discussion, then a stand-alone PR is appropriate (i.e., don’t
-create an issue just for the sake of having an issue to link to a PR). A
-stand-alone PR should be tagged and milestoned, since there is no issue. Note
-that stand-alone PRs are generally not a good way to *propose* something.
-
-**Address a single concern.** When practical, issues and PRs should address
-completely one self-contained change. If there are multiple concerns, make
-separate issues and/or PRs. For example, PRs should not tidy unrelated code,
-and non-essential complications should be split into a follow-on issue.
-However, sometimes one PR addresses several related issues, which is fine.
-
-**Documentation and tests first.** The best practice for significant changes
-is to draft documentation and/or tests first, get feedback on that, and then
-implement the code. Reviews of the form "you need a completely different
-approach" are no fun.
-
-**CI must pass.** PRs will usually not be merged until they pass CI, with
-exceptions if the failures are clearly unconnected and we are confident they
-aren’t masking a real issue. If appropriate, tests should also pass on
-relevant supercomputers.
-
-**Use close keywords in PRs.** Use the issue-closing keywords (variations on
-`"closes", "fixes", and "resolves"
-<https://help.github.com/en/articles/closing-issues-using-keywords>`_) in PR
-descriptions to link it to the relevant issue(s). If this changes, edit the
-description to add/remove issues.
-
-**PR review procedure.** When your PR is ready for review — which may or may
-not be when you want it considered for merging! — do this:
-
-#. Request review from the person(s) you want to look at it. The purpose of
-   requesting review is so the person is notified you need their help.
-
-#. If you think it’s ready to merge (even if you’re not sure), ensure the PR
-   is (1) marked “ready for review” (green icon), and (2) the project lead is
-   included in your review request.
-
-In both cases, the person from whom you requested review now owns the branch,
-and you should stop work on it unless and until you get it back (modulo other
-communication, of course). This is so they can make tidy commits if needed
-without collision.
-
-It is good practice to communicate with your reviewer directly to set
-expectations on review urgency.
-
-Review outcomes:
-
-* *Request changes*: The reviewer believes there are changes needed, *and* the
-  PR needs re-review after these are done.
-
-* *Comment*: The reviewer has questions or comments, *and* the PR needs
-  re-review after these are addressed.
-
-* *Approve*: The reviewer believes the branch is ready to proceed (further
-  work if draft, merging if ready for review). Importantly, the review can
-  include comments/questions/changes *but* the reviewer believes these don’t
-  need re-review (i.e., the PR author can deal with them independently).
-
-*Use multi-comment reviews.* Review comments should all be packaged up into a
-single review; click *Start a review* rather than *Add single comment*. Then
-the PR author gets only a single notification instead of one for every comment
-you make, and it’s clear when the branch is theirs again.
-
-*Selecting a reviewer.* Generally, you want to find a reviewer with time to do
-the review and appropriate expertise. Feel free to ask if you’re not sure.
-Note that the project lead must approve any PRs before merge, so they are
-typically a reasonable choice if you don’t have someone else in mind.
-
-External contributions do not need to select a reviewer. The team will notice
-the PR and wrangle its review.
-
-*Special case 1:* Often, the review consists of code changes, and the reviewer
-will want you to assess those changes. GitHub doesn’t let you request review
-from the PR submitter, so this must be done with a comment, either online or
-offline.
-
-*Special case 2:* GitHub will not let you request review from external people,
-so this needs to be done with a comment too. Generally you should ask the
-original bug reporter to review, to make sure it solves their problem.
-
-Branching and merging
----------------------
-
-**Don’t commit directly to master.** Even the project lead doesn’t do this.
-While it may appear that some trivial fixes are being committed to the master
-directly, what really happened is that these were prototyped on a branch and
-then fast-forward merged after the tests pass. (Note we no longer do this.)
-
-**Merging to master.** Only the project lead should do this.
-
-**Branch naming convention.** Name the branch with a *brief* summary of the
-issue being fixed — just a couple words — with words separated by hyphens,
-then an underscore and the issue number being addressed. For example, issue
-`#1773 <https://github.com/hpc/charliecloud/issues/1773>`_ is titled
-“:code:`ch-image build`: :code:`--force=fakeroot` outputs to stderr despite
-:code:`-q`”; the corresponding branch (for `PR #1812
-<https://github.com/hpc/charliecloud/pull/1812>`_) is called
-:code:`fakeroot-quiet-rhel_1773`. Something even shorter, such as
-:code:`fakeroot_1773`, would have been fine too.
-
-Stand-alone PRs do the same, just without an issue number. For example, `PR
-#1804 <https://github.com/hpc/charliecloud/pull/1804>`_ is titled “add tab
-completion to :code:`ch-convert`” and the branch is
-:code:`convert-completion`.
-
-It’s okay if the branch name misses a little. For example, if you discover
-during work on a PR that you should close a second issue in the same PR, it’s
-not necessary to add the second issue number to the branch name.
-
-**Branch merge procedure.** Generally, branches are merged in the GitHub web
-interface with the *Squash and merge* button, which is :code:`git merge
---squash` under the hood. This squashes the branch into a single commit on
-master.
-
-Commit message must be the PR number followed by the PR title, e.g.:
-
-  PR #268: remove ch-docker-run
-
-The commit message should not mention issue numbers; let the PR itself do
-that.
-
-The reason to prefer merge via web interface is that GitHub often doesn’t
-notice merges done on the command line.
-
-After merge, delete the branch via the web interface.
-
-**Branch history tidiness.** Commit frequently at semantically relevant times,
-and keep in mind that this history will probably be squashed per above. It is
-not necessary to rebase or squash to keep branch history tidy. But, don’t go
-crazy. Commit messages like "try 2" and "fix CI again" are a bad sign; so are
-carefully proofread ones. Commit messages that are brief, technically
-relevant, and quick to write are what you want on feature branches.
-
-**Keep branches up to date.** Merge master into your branch, rather than
-rebasing. This lets you resolve conflicts once rather than multiple times as
-rebase works through a stack of commits.
-
-Note that PRs with merge conflicts will generally not be merged. Resolve
-conflicts before asking for review.
-
-**Remove obsolete branches.** Keep your repo free of old branches with the
-script :code:`misc/branches-tidy`.
-
-Miscellaneous issue and pull request notes
-------------------------------------------
-
-**Acknowledging issues.** Issues and PRs submitted from outside should be
-acknowledged promptly, including adding or correcting tags.
-
-**Closing issues.** We close issues when we’ve taken the requested action,
-decided not to take action, resolved the question, or actively determined an
-issue is obsolete. It is OK for “stale” issues to sit around indefinitely
-awaiting this. Unlike many projects, we do not automatically close issues just
-because they’re old.
-
-**Closing PRs.** Stale PRs, on the other hand, are to be avoided due to bit
-rot. We try to either merge or reject PRs in a timely manner.
+We aren’t the only project that does this. For example, the currently oldest
+bug in Debian is `#2297
+<https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=2297>`_, a race condition
+in :code:`xterm(1)` reported in 1996.
 
 **Re-opening issues.** Closed issues can be re-opened if new information
 arises, for example a :code:`worksforme` issue with new reproduction steps.
 
-Continuous integration (CI) testing
------------------------------------
+Assignee
+--------
 
-**Quality of testing.** Tagged versions currently get more testing for various
-reasons. We are working to improve testing for normal commits on master, but
-full parity is probably unlikely.
+This is the person responsible for issue logistics, who may or may not be the
+person who actually did the work. For internal implementations, this is
+typically the person who did most of the coding; for external submissions,
+this is typically the person who wrangled the contribution.
 
-**Cycles budget.** The resource is there for your use, so take advantage of
-it, but be mindful of the various costs of this compute time.
+While GitLab allows multiple assignees, we almost always have just one.
 
-Things you can do include focused local testing, cancelling jobs you know will
-fail or that won’t give you additional information, and not pushing every
-commit (CI tests only the most recent commit in a pushed group). Avoid making
-commits merely to trigger CI.
+Status
+------
 
-Issue labeling
---------------
+We use the GitLab `status field
+<https://docs.gitlab.com/user/work_items/status/>`_ to describe where an issue
+falls in its lifecycle.
 
-We use the following labels (a.k.a. tags) to organize issues. Each issue (or
-stand-alone PR) should have label(s) from each category, with the exception of
-disposition which only applies to closed issues. Labels are periodically
-validated using a script.
+**Open** issues have decisions or work remaining. Within that:
 
-Charliecloud team members should label their own issues. The general public
-are more than welcome to label their issues if they like, but in practice this
-is rare, which is fine. Whoever triages the incoming issue should add or
-adjust labels as needed.
+:code:`incoming`
+  Awaiting triage by a Charliecloud team member. This is the default status
+  for new issues.
 
-.. note::
+:code:`blocked`
+  We can’t do this yet because something else needs to happen first. If that
+  something is other issue(s), link those using GitLab’s *Linked items → is
+  blocked by*. Otherwise, the description should explain; use the phrase
+  “blocked by” or “waiting on”.
 
-   This scheme is designed to organize open issues only. There have been
-   previous schemes, and we have not re-labeled closed issues.
+:code:`uncertain`
+  The course of action is unclear. For example: is the feature a good idea,
+  what is a good approach to solve the bug, additional information is needed
+  to understand the issue. The description should explain; use the phrase “uncertain because”.
 
-What kind of change is it?
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+:code:`open`
+  We plan to do the thing but nobody has started on it.
+
+:code:`inprogress`
+  Somebody is actively working on it. Importantly, issues should not stay here
+  for too long (a week? a fortnight?) if work has stalled; in that case,
+  return the issue to :code:`open`.
+
+**Closed** issues have nothing left to do. The “cancelled” statuses (everything except :code:`done`) may not have a milestone.
+
+:code:`done`
+  Work is complete. These issues must have a milestone assigned.
+
+:code:`duplicate`
+  Same as some other issue. In addition to this tag, duplicates should refer
+  to the other issue in a comment to record the link. Of the duplicates, the
+  better one should stay open (e.g., clearer reproduction steps); if they are
+  roughly equal in quality, the older one should stay open.
+
+:code:`moot`
+  No longer relevant. Examples: withdrawn by reporter, can’t be reproduced any
+  more and we don’t know what changed (i.e., :code:`duplicate` does not
+  apply), obsoleted by change in plans.
+
+:code:`noaction`
+  The issue is not something we can solve by modifying Charliecloud. Common
+  examples: problems with other software, problems with containers in general
+  that we can’t work around, not actionable due to clarity or other reasons,
+  or someone asks a question rather than making a request for some change.
+  (Formerly :code:`cantfix`.)
+
+  .. warning::
+
+     Note the conspicuous absence of “user error” in the examples. While it’s
+     true that user error does happen, rarely is there really nothing to do.
+     Much more frequently, there is a documentation or usability bug that
+     contributed to the “user error”.
+
+:code:`wontfix`
+  We are not going to do this, even if someone else provides an MR. Sometimes
+  you’ll want to tag and then wait a few days before closing, to allow for
+  further discussion to catch mistaken labels.
+
+:code:`worksforme`
+  We cannot reproduce the issue, and it seems unlikely this will change given
+  available information. Typically you’ll want to tag, then wait a few days
+  for clarification before closing. Bugs closed with this tag that do gain a
+  reproducer later should be re-opened.
+
+  For some bugs, it really feels like they should be reproducible but we’re
+  missing it somehow; such bugs should be left open in hopes of new insight
+  arising.
+
+GitLab does have subcategories of Open (*Triage*, *Open*, and *In progress*)
+and Closed (*Done* and *Canceled* [sic]). We don’t think about them much, but
+this is what the tiny status icons mean.
+
+Labels
+------
+
+Each issue should be labeled along three dimensions.
+
+Change type
+~~~~~~~~~~~
 
 Choose *one type* from:
 
 :code:`bug`
   Something doesn’t work; e.g., it doesn’t work as intended or it was
-  mis-designed. This includes usability and documentation problems. Steps to
-  reproduce with expected and actual behavior are almost always very helpful.
+  mis-designed. This includes usability and documentation problems.
 
 :code:`enhancement`
   Things work, but it would be better if something was different. For example,
   a new feature proposal, an improvement in how a feature works, or clarifying
-  an error message. Steps to reproduce with desired and current behavior are
-  often helpful.
+  an error message.
 
 :code:`refactor`
   Change that will improve Charliecloud but does not materially affect
   user-visible behavior. Note this doesn’t mean “invisible to the user”; even
-  user-facing documentation or logging changes could feasibly be this, if they
-  are more cleanup-oriented.
+  user-facing documentation or logging changes could feasibly be this type, if
+  they are more cleanup-oriented.
 
-How important/urgent is it?
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Component
+~~~~~~~~~
 
-Choose *one priority* from:
-
-:code:`high`
-  High priority.
-
-:code:`medium`
-  Medium priority.
-
-:code:`low`
-  Low priority. Note: Unfortunately, due to resource limitations, complex
-  issues here are likely to wait a long time, perhaps forever. If that makes
-  you particularly sad on a particular issue, please comment to say why. Maybe
-  it’s mis-prioritized.
-
-:code:`deferred`
-  No plans to do this, but not rejected. These issues stay open, because we do
-  not consider the deferred state resolved. Submitting PRs on these issues is
-  risky; you probably want to argue successfully that it should be done before
-  starting work on it.
-
-Priority is indeed required, though it can be tricky because the levels are
-fuzzy. Do not hesitate to ask for advice. Considerations include: is customer
-or development work blocked by the issue; how valuable is the issue for
-customers; does the issue affect key customers; how many customers are
-affected; how much of Charliecloud is affected; what is the workaround like,
-if any. Difficulty of the issue is not a factor in priority, i.e., here we are
-trying to express benefit, not cost/benefit ratio. Perhaps the `Debian bug
-severity levels <https://www.debian.org/Bugs/Developer#severities>`_ provide
-inspiration. The number of :code:`high` priority issues should be relatively
-low.
-
-In part because priority is quite imprecise, issues are not a priority queue,
-i.e., we do work on lower-priority issues while higher-priority ones are still
-open. Related to this, issues do often move between priority levels. In
-particular, if you think we picked the wrong priority level, please say so.
-
-What part of Charliecloud is affected?
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Choose *one or more components* from:
+This describes what part of Charliecloud is affected. Choose *one or more*
+from:
 
 :code:`runtime`
   The container runtime itself; largely :code:`ch-run`.
@@ -347,106 +206,610 @@ Choose *one or more components* from:
 
 :code:`glue`
   The “glue” that ties the runtime and image management (:code:`ch-image` or
-  another builder) together. Largely shell scripts in :code:`bin`.
+  another builder) together. In general, this is the other executables in
+  :code:`bin`.
 
 :code:`install`
-  Charliecloud build & install system, packaging, etc. (Not to be confused
-  with image building.)
+  Charliecloud build & install system, :code:`configure`, packaging, etc. (Not
+  to be confused with image building.)
 
 :code:`doc`
-  Documentation.
+  Documentation and log messages, including internal docs.
 
 :code:`test`
-  Test suite and examples.
+  Test suite, examples, and/or CI.
 
 :code:`misc`
   Everything else. Do not combine with another component.
 
-Special considerations
-~~~~~~~~~~~~~~~~~~~~~~
+Priority
+~~~~~~~~
 
-Choose *one or more extras* from:
+We prioritize bugs on the two dimensions of the “`Eisenhower Matrix
+<https://sps.columbia.edu/sites/default/files/2023-08/Eisenhower%20Matrix.pdf>`_”,
+namely *urgency* and *importance*, though we call the latter *impact*. This
+lets us think separately about the benefit of doing something and when that
+thing needs to be done in order to get the benefit.
 
-:code:`blocked`
-  We can’t do this yet because something else needs to happen first. If that
-  something is another issue, mention it in a comment.
+Note that this view of priority does not address the *cost* of doing the
+thing, i.e., the difficulty of a bug fix does not affect its priority.
 
-:code:`hpc`
-  Related specifically to HPC and HPC scaling considerations; e.g.,
-  interactions with job schedulers.
+This is all subjective and imprecise, so work does not follow a strict
+priority queue, i.e., we do work on lower-priority issues while
+higher-priority ones are still open. Related to this, issues do often move
+between priority levels. In particular, if you think we picked the wrong
+priority level, please say so.
 
-:code:`uncertain`
-  Course of action is unclear. For example: is the feature a good idea,
-  what is a good approach to solve the bug, what additional information is
-  needed.
+Relevant other perspectives:
 
-:code:`usability`
-  Affects usability of any part of Charliecloud, including documentation and
-  project organization.
+  * `Debian <https://www.debian.org/Bugs/Developer#severities>`_  bug severity
+    levels (one-dimensional).
+  * `Firefox <https://wiki.mozilla.org/BMO/UserGuide/BugFields>`_ priority and
+    severity.
+  * `Bugzilla
+    <https://github.com/bugzilla/bugzilla/blob/release-3.6.13/template/en/default/pages/fields.html.tmpl>`_
+    priority and severity, as documented until version 3.7 (2010), when the
+    detailed priority descriptions were deleted, as well as a few
+    modifications:
 
-Why was it closed?
-~~~~~~~~~~~~~~~~~~
+    * `Eclipse Web Tools Platform
+      <https://wiki.eclipse.org/WTP/Conventions_of_bug_priority_and_severity>`_
+      priority and severity.
+    * `GCC <https://gcc.gnu.org/bugs/management.html#importance>`_ importance.
+    * `Gentoo
+      <https://web.archive.org/web/20090413015235/http://www.gentoo.org/doc/en/bugzilla-howto.xml#doc_chap6>`_
+      severity circa 2009.
 
-If the issue was resolved (i.e., bug fixed or enhancement/refactoring
-implemented), there is no disposition tag. Otherwise, to explain why not,
-choose *one disposition* from:
+**Impact** describes the cost of not doing the thing and/or the benefit of
+doing the thing. We have five levels. The table below describes factors to
+consider but is not comprehensive. Generally, the “worst” factor defines the
+impact, but it’s a judgement call. “Normal” is a good default.
 
-:code:`cantfix`
-  The issue is not something we can resolve. Typically problems with other
-  software, problems with containers in general that we can’t work around, or
-  not actionable due to clarity or other reasons. *Use caution when blaming a
-  problem on user error. Often (or usually) there is a documentation or
-  usability bug that caused the "user error".*
+Issues of impact :code:`important` and higher should probably explain why.
 
-:code:`discussion`
-  Converted to a discussion. The most common use is when someone asks a
-  question rather than making a request for some change.
+.. list-table::
+   :header-rows: 1
 
-:code:`duplicate`
-  Same as some other issue. In addition to this tag, duplicates should refer
-  to the other issue in a comment to record the link. Of the duplicates, the
-  better one should stay open (e.g., clearer reproduction steps); if they are
-  roughly equal in quality, the older one should stay open.
+   * -
+     - :code:`minor`
+     - :code:`normal`
+     - :code:`important`
+     - :code:`serious`
+     - :code:`critical`
+   * - use case(s) affected [1]
+     - any
+     - notable minority
+     - many or high-value
+     - many or high-value
+     - many or high-value
+   * - impact on use case(s)
+     - inconvenience
+     - moderate impairment
+     - moderate impairment
+     - significant impairment
+     - unusuable
+   * - security vulnerability
+     - no
+     - no
+     - trivial
+     - minor
+     - yes
+   * - impact on project sustainability [2]
+     - trivial
+     - average
+     - notable
+     - significant
+     - major
+   * - embarrassment level [3]
+     - none
+     - none
+     - minor
+     - moderate
+     - high
+   * - issue types
+     - any
+     - any
+     - any
+     - features and bugs
+     - bugs only
+   * - how many open (goal)
+     - many
+     - many
+     - few
+     - none
+     - none
 
-:code:`moot`
-  No longer relevant. Examples: withdrawn by reporter, fixed in current
-  version (use :code:`duplicate` instead if it applies though), obsoleted by
-  change in plans.
+Notes:
 
-:code:`wontfix`
-  We are not going to do this, and we won’t merge PRs. Sometimes you’ll want
-  to tag and then wait a few days before closing, to allow for further
-  discussion to catch mistaken tags.
+  #. Charliecloud development is considered a high-value use case. Use of
+     another container implementation is considered an unsatisfactory
+     workaround.
+  #. *Project sustainability* is things like funding, reputation, etc.
+  #. *Embarrasment level* refers to questions like “how embarrassed are we to
+     make a release with this issue open?” or “how embarrassed are we if it’s
+     reported in a release”.
 
-:code:`worksforme`
-  We cannot reproduce a bug, and it seems unlikely this will change given
-  available information. Typically you’ll want to tag, then wait a few days
-  for clarification before closing. Bugs closed with this tag that do gain a
-  reproducer later should definitely be re-opened. For some bugs, it really
-  feels like they should be reproducible but we’re missing it somehow; such
-  bugs should be left open in hopes of new insight arising.
+While these are easiest to interpret in terms of bugs, they apply just as well
+to feature requests and refactoring (“unless we implement feature X,
+Charliecloud’s usability for high-value use case Y is significantly impaired
+because ...”).
 
-.. note::
+**Urgency** refers to timing. How soon must the issue be resolved to gain
+its benefit?
 
-   We do not use the GitHub “closed as not planned” feature, so everything is
-   “closed as completed” even if the reason is one of the above.
+:code:`panic`
+  Highest urgency; “drop everything else and skip all your meetings”. Maybe
+  someone has a crazy deadline, or Charliecloud is just spectacularly broken.
+  Often the work is mostly complete before someone gets around to submitting
+  an issue. Typical deadline: days or less.
+
+:code:`immediately`
+  Pre-emptively urgent; often becomes your top priority. Typical deadline: weeks.
+
+:code:`soon`
+  A reasonable default. Someone is waiting but there is plenty of time to plan
+  ahead. Typical, often vague deadline: months.
+
+:code:`eventually`
+  Limited urgency but we *would* like to get to it; completed as time permits.
+  No one is actively waiting. Many of these issues will unfortunately persist
+  for the life of the project due to resource constraints.
+
+:code:`deferred`
+  One can hope. We keep these issues open because we want to retain the fact
+  that issue was made and the reasoning for its indefinite deferral. MRs are
+  still welcome but will likely benefit from an argument that their future
+  maintenance load, if merged, will be low.
 
 Deprecated labels
 ~~~~~~~~~~~~~~~~~
 
-You might see these on old issues, but they are no longer in use.
+You might see these on old issues, but they are no longer in use. They have a
+tilde (:code:`~`) prefix to push them to the bottom of the alphabetical list,
+because GitLab has no way to mark a label as deprecated.
+
+* :code:`blocked`: Replaced by :code:`blocked` status above.
+
+* :code:`disp::*`: Replaced by “Canceled” statuses above.
 
 * :code:`help wanted`: This tended to get stale and wasn’t generating any
   leads.
 
-* :code:`key issue`: Replaced by priority labels.
+* :code:`hpc`: Related specifically to HPC and HPC scaling considerations.
+  This tended to not get used, and the definition was fuzzy.
 
-* :code:`question`: Replaced by Discussions. (If you report a bug that seems
-  to be a discussion, we’ll be happy to convert it to you.)
+* :code:`key issue`: Replaced by importance and urgency tags.
+
+* :code:`n00b`: We used to go occasionally through the issues and mark those
+  that seemed good for new Charliecloud developers to work on, but these never
+  stayed up to date and didn’t seem to attract volunteers.
+
+* :code:`pri::*`: Replaced by importance and urgency tags.
+
+* :code:`question`: Replaced by GitHub Discussions, which then went away when
+  we moved to GitLab.
+
+* :code:`uncertain`: Replaced by :code:`uncertain` status above.
+
+* :code:`usability`: Affects usability of any part of Charliecloud, including
+  documentation and project organization. This information was rarely acted
+  on.
+
+Milestone
+---------
+
+We use one milestone per release, so this says which release the issue
+corresponds to. Specifically:
+
+* *Open* statuses: Planned to be included in the specified milestone. A
+  milestone should be added to an Open issue only when we’re reasonably
+  confident or hopeful, but even so, expect some churn.
+
+* *Closed* statuses:
+
+  * :code:`done`: The issue *is* in the specified milestone. All :code:`done`
+    issues must have a milestone.
+
+  * others, i.e. all the *Canceled* [sic] statuses with a red slash icon: May
+    not have a milestone.
+
+
+Workflow
+========
+
+Charliecloud’s standard coding workflow is intended to fairly
+straightforward/normal; in summary:
+
+1. Do the work in a feature branch. At some point, make a merge request (MR)
+   for the branch.
+2. Pass CI testing.
+3. Have someone on the Charliecloud core team review the code.
+4. Iterate steps 1–3 until the MR passes both CI and code review.
+5. Project lead or designee merges the MR to main.
+
+Branches
+--------
+
+Naming convention
+~~~~~~~~~~~~~~~~~
+
+Name the branch with a *brief* summary of the issue being fixed (just a couple
+of words). Separate words with hyphen, then follow with an underscore and the
+issue number being addressed.
+
+For example, issue `#1773
+<https://gitlab.com/charliecloud/main/-/issues/1773>`_ is titled “ch-image
+build: --force=fakeroot outputs to stderr despite -q”; the corresponding
+branch (for `MR !1812
+<https://gitlab.com/charliecloud/main/-/merge_requests/1812>`_) is called
+:code:`fakeroot-quiet-rhel_1773`. Something even shorter, such as
+:code:`fakeroot_1773`, would have been fine too.
+
+It’s okay if the branch name misses a little. For example, if you discover
+during work on a PR that you should close a second issue in the same PR, it’s
+not necessary to add the second issue number to the branch name.
+
+Document first
+~~~~~~~~~~~~~~
+
+Best practice for significant changes is to (1) draft documentation, key
+comments, and possibly some tests first, (2) get feedback on that, and then
+(3) write the code. Reasons for this include:
+
+* Writing the docs helps you understand the necessary code changes better,
+  because you’re forced to clearly articulate its effects, including corner
+  cases.
+
+* Reviews of the form “you need a completely different approach” are no fun.
+
+* A good description of the intended behavior helps the reviewer better
+  understand and evaluate the work.
+
+Granularity
+~~~~~~~~~~~
+
+Ideally, one branch addresses one concern, i.e., a branch comprises one
+self-contained change corresponding to one issue. If there are multiple
+concerns, make separate issues and/or PRs.
+
+For example, branches should not tidy unrelated code, and non-essential
+complications should be split into a follow-on issue.
+
+However, in practice, branches often address several related issues, which is
+fine.
+
+Keeping branches up-to-date
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If main progresses significantly while a branch is open, you will want those
+changes to also be reflected in your feature branch so it’s easier to merge
+into main when the time comes, or because main includes bug fixes you need.
+Updating your branch can be done in multiple ways, most commonly rebase or
+merging main into your branch.
+
+We generally prefer the merge approach because (1) conflicts need be resolved
+only once and (2) it doesn’t alter branch history (which can cause confusion
+for others). Conversely, it does yield a messier branch history. Example
+procedure:
+
+.. code-block::
+
+  $ git stash                           # if you have un-committed changes
+  $ git switch main
+  $ git fetch                           # update origin/main
+  $ git merge                           # merge origin/main to your main
+  $ git switch mybranch
+  $ git merge --no-ff --no-commit main
+  $ emacs ...                           # resolve merge conflicts
+  $ git gui                             # sanity-check merge diff
+  $ git commit -m 'merge from main'
+  $ git stash pop
+
+If you prefer rebase, that’s fine too.
+
+.. warning::
+
+   This is a common source of Git problems, so be careful. A typical symptom
+   is commits from main showing up in the branch’s history; another is the
+   GitLab diff showing changes you didn’t make. If you find yourself in this
+   situation and feel lost, ask for help sooner than later because it’s very
+   easy to tangle Git further if you make mistakes attempting to untangle.
+
+Commit history
+~~~~~~~~~~~~~~
+
+Best practice is to keep your branch history tidy, but not to the extent that
+it interferes with getting things done. Commit frequently at semantically
+relevant times. Commit messages that are brief, technically relevant, and
+quick to write are what you want on feature branches. It is not necessary to
+rebase or squash to keep branch history tidy.
+
+We squash-merge branches, so the branch history has limited visibility; the
+audience is approximately whoever looks at your merge request.
+
+Non-best-practices include consistently well-proofread commit messages as well
+as (much more commonly) content-free ones like “try 2”, “does this work?”,
+“please pass CI”, “ugh”, and/or “foo”.
+
+.. note::
+
+   Do not commit and push just to run the test suite. Run tests locally until
+   you really need remote CI (see the :code:`ch-test(1)` :doc:`man page
+   <ch-test>`). Your local dev box *is* set up to pass the test suite, right?
+   😉
+
+Local repository hygiene
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Because we delete branches in the main repository on merge, it’s easy for your
+local repository to accumulate a clutter of dangling branch pointers (how long
+is your :code:`git branch -a`?). Remove these with the script
+:code:`misc/branches-tidy`.
+
+Merge requests (MRs)
+--------------------
+
+Draft marker
+~~~~~~~~~~~~
+
+GitLab merge requests have a “draft” toggle that can be true or false. We
+*only* use this to indicate to code reviewers whether the MR is ready to
+merge, given an approved code review. (In fact, GitLab will not merge a draft
+MR.)
+
+**Draft MR:** A review request means intermediate feedback is desired. The
+branch author plans to continue work after the review cycle.
+
+**Non-draft MR:** A review request is a request to merge the work into main.
+Note that un-checking the draft box does not request review; you have to do
+that separately.
+
+Draft MRs are indicated with a title prefix of “Draft:” in the web UI.
+
+Linking with other GitLab artifacts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Closed issues.** We use GitLab’s `issue close notation
+<https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically>`_
+to mark issues that should be closed (as :code:`done`) when the MR is merged.
+Put this at the end of the MR description and update it as needed.
+
+Include the title-inclusion `plus notation
+<https://docs.gitlab.com/user/markdown/#show-item-title>`_ so readers can
+immediately see a comprehensible list of issues, rather than hovering over or
+clicking through opaque issue numbers. This does break the built-in syntax for
+a single :code:`Closes:` keyword. We recommend, for example:
+
+.. code-block:: markdown
+
+   Closes: #1414+ \
+   Closes: #2135+ \
+   Closes: #6237+
+
+Note that a line break within a paragraph is indicated by escaping the newline
+with a backslash.
+
+**Milestone.** MRs should also be linked (using the *Milestone* menu) with the
+milestone at which they were merged. This should be the same milestone as the
+linked-to-close issues.
+
+**Other artifacts.** MRs can use the standard `GitLab notation
+<https://docs.gitlab.com/user/markdown/#gitlab-specific-references>`_ to
+“mention” arbitrary artifacts. Use this as appropriate.
+
+No stand-alone MRs
+~~~~~~~~~~~~~~~~~~
+
+Each merge request must be linked to one or more issues, i.e., we do not use
+stand-alone MRs. This is new as of August 2025.
+
+We changed the procedure because issues and merge requests are quite distinct
+in GitLab, unlike GitHub. GitLab work planning and analysis features only look
+at issues (e.g., milestone burn-down and burn-up charts).
+
+Another motivation is issue and MR numbering. GitHub uses the same ID sequence
+for issues and pull requests, e.g., :code:`#XXXX` can refer to *either* issue
+XXXX or pull request XXXX, and only one of those can exist. However, GitLab
+issues and merge requests eash use an independent sequence, e.g.,
+:code:`#YYYY` refers only to issue YYYY and :code:`!ZZZZ` only to merge
+request ZZZZ, and possibly YYYY = ZZZZ even though they are different objects.
+Note, however, that issues and merge requests imported from the old GitHub
+project do retain their numbers.
+
+Avoid stale MRs
+~~~~~~~~~~~~~~~
+
+Unlike issues, we do try to avoid retaining stale or stalled MRs due to the
+merge conflicts they inevitably accumulate. Ideally an MR would be either
+merged or rejected in a timely manner, but occasionally we do just close them
+for staleness. This isn’t automated, however.
+
+Merge procedures
+~~~~~~~~~~~~~~~~
+
+We merge to main using the GitLab web UI, typically with squash-merge. This is
+because the meaningful unit of work once something gets to main is the merge
+request, and it lets us avoid the effort of lots of branch rebasing and
+curation of branch commits. After merge, we delete the branch, to avoid
+accumulating stale branches.
+
+The merge commit messages are formulaic using a template defined in GitLab,
+and importantly they mention the merge request in the first line. This lets
+readers find relevant discussion about the merge using only command-line Git.
+For example:
+
+.. code-block:: none
+
+   b07acfdb reidpr MR !1902: add CDI support, big refactor
+   85098b46 reidpr merge PR #268 from @j-ogas: remove ch-docker-run
+
+Note that the specific notation has changed over time. Notably, merges from
+when we were on GitHub say :code:`PR #XXXX` instead of the now-correct
+:code:`MR !XXXX`, but the numbers are still valid.
+
+Code review
+-----------
+
+Peer review of code within Charliecloud is important because we are all human
+and thus make mistakes. All merge requests must pass review, *especially* if
+done by senior team members. We use the GitLab MR web UI for code review.
+
+Developer expectations
+~~~~~~~~~~~~~~~~~~~~~~
+
+Seek code review early and often. Intermediate-stage review is often useful,
+as it helps you make sure you’re on the right track before writing a bunch of
+code. In particular, anything that requires non-trivial documentation updates
+or complex code design should have that documentation or design reviewed
+before proceeding to significant code.
+
+When your MR is ready for review, do this:
+
+#. Double-check that your MR is marked draft or not, as appropriate (see
+   above).
+
+#. Verify that CI has passed, or explain why there should be an exception to
+   the usual CI-before-review policy.
+
+#. Choose a reviewer. Generally, you want to find a reviewer with available
+   time and appropriate expertise. Feel free to ask if you’re not sure. Note
+   that the project lead must approve any MRs before merge, so they are
+   typically a reasonable choice if you don’t have someone else in mind.
+
+   Parallel reviews (i.e., selecting more than one person) are generally not
+   needed but are sometimes appropriate. In this case, explain in a comment
+   why you are selecting each person.
+
+   You *can* select yourself or the branch author as reviewer. This is useful
+   when multiple people are working on a branch or the branch received tidying
+   that the original author should look at.
+
+#. Request review in the GitLab MR UI. This notifies the reviewer that you
+   need their help.
+
+#. When the review is done, examine the feedback and deal with it
+   appropriately.
+
+Once you request review, the person from whom you requested it now owns the
+branch, and you should stop work on it unless and until you get it back
+(modulo other communication, of course). This is so they can make tidy commits
+if needed without collision.
+
+It is a best practice to ask the original bug reporter to also review, to make
+sure it solved their problem. This is done with a comment, since GitLab will
+not request a normal review from external people.
+
+ .. important::
+
+   *Resolve all threads*. If the resolution is a code change, replying in
+   GitLab is usually not necessary, even if the feedback takes the form of a
+   question; just click resolve.
+
+   Even if there are no changes, omit a text reply unless it’s really needed.
+   For example, if a thread requests a code change but incorrectly (reviewers
+   are human too), it’s probably good to explain why you’re not doing it. On
+   the other hand, threads of the form “consider approach XYZ” or “do you know
+   about related skill ABC” do not need any reply. Just resolving the thread
+   says “OK” or whatever simple acknowledgement is needed.
+
+   These best practices avoid cluttering the reviewer’s inbox.
+
+Reviewer expectations
+~~~~~~~~~~~~~~~~~~~~~
+
+Your job as a code reviewer is to catch the errors and possible improvements
+that CI doesn’t. Guidelines include:
+
+#. Be timely. The work is blocked until you review it, and delays mean
+   progressive loss of context as whoever wrote the code forgets what was in
+   it. We have a robot that e-mails :code:`dev@lists.charliecloud.io` nightly
+   listing the open reviews and who they are waiting on.
+
+   As part of this, pay attention to your review requests. It is a best
+   practice to see them when they appear, without need for manual notification
+   or reminders.
+
+#. Be critical and thorough. Do your best to find errors, even if you are a
+   junior person reviewing a more senior’s work and they have a track record
+   of good work. If you can’t find problems on a non-trivial patch, you
+   probably haven’t looked hard enough.
+
+#. Be constructive and kind. It’s easy to be mean when the entire purpose of
+   your work is to find mistakes. Assume good faith and that the work was done
+   by a good person doing their best available at the time. Criticize the
+   work, not the person. Remember we’re all on the same team, working together
+   to make the best product we can.
+
+#. Don’t test the code (usually). Sometimes you do need to do this to check
+   something specific, but remember you should complement rather than
+   duplicate CI. If there’s a test needed but not added, decribe the test in a
+   request for changes, rather than just trying it and being satisfied if it
+   worked.
+
+#. Use multi-comment reviews rather than individual separate comments, to
+   avoid cluttering inboxes. Write a meaningful summary comment with your
+   judgement.
+
+#. The review can also include actual code changes commited to the branch.
+   This is called “tidying”.
+
+.. tip::
+
+   #. To enter a review without commenting on any individual diff lines, click
+      *Your review* at upper right. If the button doesn’t appear, you need to
+      request review from yourself.
+
+   #. To see your pending review requests, use GitLab’s “`To-Do List
+      <https://gitlab.com/dashboard/todos>`_”. I have not yet found a way in
+      the merge requests view to see MRs where a review request is pending.
+
+Decision/recommendation
+~~~~~~~~~~~~~~~~~~~~~~~
+
+We use two of the three possible review decisions, somewhat oddly described
+collectively by GitLab as “review approval”. When you are done with your
+review, write a summary comment and choose one of the following. The key
+difference is whether you (the reviewer) want to re-review after the feedback
+is considered.
+
+Approve
+  The work is ready to proceed (more coding if draft, merging if not). The
+  MR’s developer should respond to and/or implement all the feedback, but
+  re-review of those changes is not needed (e.g., developers with the merge
+  bit can immediately self-merge after dealing with all feedback).
+
+Request changes
+  The work is not yet ready to proceed. Re-review is needed after the feedback
+  is responded to and/or implemented.
+
+In both cases, all types of feedback are appropriate: Recommendations for
+change, questions, other comments, dad jokes, etc.
+
+We are constrained by GitLab behavior here, specifically enforcement of
+re-review, which is why the meanings are not orthogonal. There is also a
+*Comment* decision, which behaves the same as *Request changes* except with a
+friendlier (?) color; it seemed redundant.
 
 
 Test suite
 ==========
+
+Continuous integration (CI) testing
+-----------------------------------
+
+We use GitLab CI testing, driven by YAML files in :code:`test/gitlab.com`.
+This is moderately well documented there. Additional guidelines include:
+
+#. MRs will usually not be merged until they pass CI, with exceptions if the
+   failures are clearly unconnected and we are confident they aren’t masking a
+   real issue. If appropriate, tests should also pass on relevant
+   supercomputers.
+
+#. Be judicious with CI cycles. The resources are there for you to use, so
+   take advantage of them, but be mindful of their usage costs. For example:
+   use :code:`[skip ci]` commit messages, cancel pipeline or jobs no longer
+   useful, don’t push every single commit (CI tests only the most recent
+   commit). Avoid making commits merely to trigger CI.
 
 Timing the tests
 ----------------

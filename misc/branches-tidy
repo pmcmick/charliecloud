@@ -35,7 +35,7 @@ delete_ct = 0
 
 p = argparse.ArgumentParser(
    description = "List summary of Git branches.",
-   epilog = "Dot (•) indicates branch is at most common remote with same name.")
+   epilog = "Dot (•) indicates branch tracks a remote with same name.")
 p.add_argument("-d", "--delete",
                action="store_true",
                help="delete dangling branches (remote branch missing)")
@@ -93,5 +93,7 @@ print("other (%d):" % len(other))
 for b in other:
    print("  %s" % b)
 
-if (delete_ct > 0):
+if (delete_ct == 0):
+   print("say “--delete” to delete dangling branches")
+else:
    print("deleted %d branches" % delete_ct)
