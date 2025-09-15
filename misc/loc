@@ -30,9 +30,10 @@ cd "$(dirname "$0")"/..
 countem () {
     msg=$1
     infile=$2
+    outfile=${2}.out
     catfile=${2}.cat
     ignore_expected=${3:-0}
-    list=$4
+    nolist=$4
     echo
     echo "*** $msg ***"
     #cat "$infile"
@@ -41,7 +42,7 @@ countem () {
          --categorized="$catfile" \
          --list-file="$infile" \
          --ignored=/tmp/loc.ignore.out \
-         <<'EOF'
+         <<'EOF' | tee "$outfile"
 Bash
     filter remove_matches ^\s*#
     filter remove_inline #.*$
@@ -186,7 +187,7 @@ YAML
     extension yml.in
     3rd_gen_scale 0.90
 EOF
-    if [[ -n $list ]]; then
+    if [[ -z $nolist ]]; then
         cat "$catfile"
     fi
     # Counting the number of ignored files is a problem because (1) before
@@ -213,7 +214,7 @@ if [[ -e ./Makefile.in ]]; then
     exit 1
 fi
 
-min_cloc=1.81
+min_cloc=1.84
 if    ! command -v cloc > /dev/null \
    || [[ $(  printf '%s\n%s\n' "$min_cloc" "$(cloc --version)" \
            | sort -V | head -1 ) != "$min_cloc" ]]; then
@@ -338,7 +339,7 @@ find . \(   -path ./.git \
          -prune -o -type f -print \
   | sort > /tmp/loc.all
 cat /tmp/loc.{all,ignored} | sort | uniq -u > /tmp/loc.total
-countem "TOTAL" /tmp/loc.total
+countem "TOTAL" /tmp/loc.total 0 nolist
 
 # test for files we forgot
   cat /tmp/loc.{program,test,doc,build,packaging,misc,ignored,all} \
