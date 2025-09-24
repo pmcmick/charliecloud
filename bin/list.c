@@ -223,3 +223,44 @@ void *list_new_strings(char delim, const char *str)
 
    return list;
 }
+
+/** Join list of strings with delimiter.
+
+    @param list   Null-terminated array of strings, i.e. pointers to `char`.
+
+    @param delim  Delimiter to use when joining.
+
+    @returns newly-allocated string containing all strings in @p list
+    concatenated with @p delim between them. If @p list is empty, return the
+    empty string. */
+char *list_stringify(void *list, char delim)
+{
+   char **strs = list;    // typeify
+   size_t delim_ct = -1;  // number of delimiters needed
+   size_t byte_ct = 0;    // bytes needed by strings (not incl. delimiters)
+   char *next, *ret;
+
+   // Return early if list is empty.
+   if (strs[0] == NULL)
+      return strdup_ch("");
+
+   // Count how much memory we need.
+   for (int i = 0; strs[i] != NULL; i++) {
+      delim_ct++;
+      byte_ct += strlen(strs[i]);
+   }
+
+   // Build the output string.
+   ret = malloc_ch(delim_ct + byte_ct + 1, false);
+   next = ret;
+   for (int i = 0; strs[i] != NULL; i++) {
+      if (i > 0) {
+         *next++ = delim;
+      }
+      next = stpcpy(next, strs[i]);
+   }
+   T__ (ret[delim_ct + byte_ct] == '\0');
+
+   // Done.
+   return ret;
+}

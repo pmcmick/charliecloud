@@ -127,10 +127,58 @@ EOF
 @test "$tag: Debian: sotest: by kind" {
     scope standard
     img_use debian_12ch
-    export CH_RUN_CDI_DIRS=$PWD/sotest
+    export CH_RUN_CDI_DIRS=$PWD/sotest:/doesnotexist  # see #2065
 
-    ch-run --cdi=weird/al "$img" -- sotest
-    ch-run --cdi=weird/al=all "$img" -- sotest
+    for kind in weird/al weird/al=all; do
+        run ch-run -v --cdi="$kind" "$img" -- sotest
+        echo "$output"
+        [[ $status -eq 0 ]]
+        [[ $output = *"CDI: looking for resource files in: $PWD/sotest"* ]]
+        [[ $output = *"CDI: spec read OK: weird/al: $PWD/sotest/cdi.json"* ]]
+        [[ $output = *"CDI: directory not found, skipping: /doesnotexist"* ]]
+    done
+}
+
+
+@test "$tag: Debian: sotest: no specs found" {
+    scope standard
+    img_use debian_12ch
+
+    printf '\n*** file: not found\n'
+    run ch-run -v --cdi=/doesnotexist.json "$img" -- sotest
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *"error: can't stat CDI resource file: /doesnotexist.json"* ]]
+
+    printf '\n*** kind: resource files found but not what we wanted\n'
+    run ch-run -v --cdi-dirs="$PWD/sotest" --cdi=doesnot/exist "$img" -- sotest
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *'error: CDI: no matching resources found'* ]]
+
+    printf '\n*** kind: CDI directories don’t exist\n'
+    run ch-run -v --cdi-dirs=/nope1:/nope2 --cdi=doesnot/exist "$img" -- sotest
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *'error: CDI: no directories found: /nope1:/nope2'* ]]
+
+    printf '\n*** kind: CDI directories have no resource files\n'
+    run ch-run -v --cdi-dirs=/usr/bin --cdi=doesnot/exist "$img" -- sotest
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *'error: CDI: no resource files found: /usr/bin'* ]]
+
+    printf '\n*** all: CDI directories don’t exist\n'
+    run ch-run -v --cdi --cdi-dirs=/nope1:/nope2 "$img" -- sotest
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *'error: CDI: no directories found: /nope1:/nope2'* ]]
+
+    printf '\n*** kind: CDI directories have no resource files\n'
+    run ch-run -v --cdi --cdi-dirs=/usr/bin "$img" -- sotest
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *'error: CDI: no resource files found: /usr/bin'* ]]
 }
 
 

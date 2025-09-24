@@ -54,3 +54,4 @@ size_t list_count(void *ar, size_t size);
 void list_dedup_strings(char **ar);
 void *list_new_strings(char delim, const char *s);
 void *list_new(size_t ct, size_t size);
+char *list_stringify(void *list, char delim);
