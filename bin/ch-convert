@@ -13,7 +13,7 @@ Usage:
 
   $ $(basename "$0") [-i FMT] [-o FMT] [OPTION ...] IN OUT
 
-FMT is usually inferred and need not be specified. The first maching glob
+FMT is usually inferred and need not be specified. The first matching glob
 below yields the inferred format. Paths need not exist in the filesystem.
 
   *.sqfs *.squash *.squashfs                                  squash
@@ -37,7 +37,7 @@ EOF
 ## conversion functions ######################################################
 
 # These twenty functions (mostly short) are dispatched at the end of the
-# script based on their names, but are also useable as components of other
+# script based on their names, but are also usable as components of other
 # conversion functions (in which case the caller must ensure intermediate
 # outputs do not exist). All take two parameters: $1 is the input descriptor
 # and $2 is the output descriptor.
@@ -223,7 +223,7 @@ cv_squash_dir () {
     #    bad files like devices, this will fail. I don't know to what degree
     #    this will be a problem.
     #
-    # 2. It has no option analagous to tar(1)’s -p, so we have to rely on the
+    # 2. It has no option analogous to tar(1)’s -p, so we have to rely on the
     #    umask to get correct permissions. (Weirdly, it seems to respect umask
     #    for files but not directories.)
     umask_=$(umask)

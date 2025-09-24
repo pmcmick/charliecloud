@@ -17,7 +17,7 @@ setup () {
     # On the HSN performance test, we do want to run multiple iterations to
     # reduce variability. The benchmark will automatically scale down the
     # number of iterations based on the expected run time, disabling that so
-    # we get more consistent results. Npmin is ommitted as we are only running
+    # we get more consistent results. Npmin is omitted as we are only running
     # with two processes, one per node.
     imb_perf_args="-iter 100 -iter_policy off"
 }

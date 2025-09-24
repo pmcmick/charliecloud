@@ -100,7 +100,7 @@ even when mounting SquashFS images with FUSE.
 
        * :code:`extglob`: extended globs in :code:`--unset-env`
        * :code:`gc`: conservative garbage collection using :code:`libgc`
-       * :code:`json`: features that use JSON; currenly only CDI
+       * :code:`json`: features that use JSON; currently only CDI
          (:code:`--cdi` and friends)
        * :code:`seccomp`: root emulation with seccomp (:code:`--seccomp`)
        * :code:`squash`: internal SquashFUSE image mounts using

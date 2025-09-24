@@ -451,7 +451,7 @@ EOF
     echo '*** Us: Rebuild our image (uses updated image).'
     # After the eager pull above, the base image exists in storage. Thus, the
     # FROM instruction hits; however, the resulting SID differs from the
-    # original. Thus, intructions after FROM should miss.
+    # original. Thus, instructions after FROM should miss.
     run ch-image -s "$so" --tls-no-verify build -t wc -f <(echo "$df_ours") /tmp
     echo "$output"
     [[ $status -eq 0 ]]

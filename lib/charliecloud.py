@@ -910,7 +910,7 @@ def variables_sub(s, variables):
    # FIXME: This should go in the grammar rather than being a regex kludge.
    #
    # Dockerfile spec does not say what to do if substituting a value that’s
-   # not set. We ignore those subsitutions. This is probably wrong (the shell
+   # not set. We ignore those substitutions. This is probably wrong (the shell
    # substitutes the empty string).
    for (k, v) in variables.items():
       # FIXME: remove when issue #774 is fixed
@@ -921,7 +921,7 @@ def variables_sub(s, variables):
    return s
 
 def version_check(argv, min_, required=True, regex=r"(\d+)\.(\d+)\.(\d+)"):
-   """Return True if the version number of program exected as argv is at least
+   """Return True if the version number of program exectued as argv is at least
       min_. Otherwise, including if execution fails, exit with error if
       required, otherwise return False. Use regex to extract the version
       number from output."""

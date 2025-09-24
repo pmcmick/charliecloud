@@ -81,7 +81,7 @@ FAKEROOT_DEFAULT_CONFIGS = {
    #
    #                  RUN echo dnf install foo
    #
-   #                This final example *does* match (false positive) becaus
+   #                This final example *does* match (false positive) because
    #                the second word *is* “dnf”; the algorithm isn’t smart
    #                enough to realize that it’s an argument to “echo”.
    #
@@ -128,7 +128,7 @@ FAKEROOT_DEFAULT_CONFIGS = {
    #    * fakeroot-ng is quite old: last upstream release was 0.18 in 2013,
    #      and its source code is on Sourceforge.
    #
-   #    * pseudo is aslo a bit old: last upstream version was 1.9.0 on
+   #    * pseudo is also a bit old: last upstream version was 1.9.0 on
    #      2018-01-20, and the last Git commit was 2019-08-02.
    #
    #    Generally, we select the first one that seems to work in the order
@@ -261,7 +261,7 @@ FAKEROOT_DEFAULT_CONFIGS = {
    # happens that fakeroot can fail because the downloaded version is linked
    # against a newer glibc (at least) than is in the base image. We could also
    # update glibc (and its dependency util-linux), but that causes the tests
-   # to fail with fchownat() errors. Another possiblity is to add “-u” to
+   # to fail with fchownat() errors. Another possibility is to add “-u” to
    # update all installed packages, but that may not be what a user wants.
    "arch":
    { "name": "Arch Linux",

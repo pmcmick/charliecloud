@@ -466,7 +466,7 @@ class Copy(Instruction):
    def src_context_validate(self, m, src):
       """Validate source is within context directory. (We need the source as
          given later, so don’t canonicalize persistently.) There is no clear
-         subsitute for `commonpath()` in `pathlib`."""
+         substitute for `commonpath()` in `pathlib`."""
       mc = m.resolve()
       if (not os.path.commonpath([mc, self.srcs_base])
                      .startswith(self.srcs_base)):

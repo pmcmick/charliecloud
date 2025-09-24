@@ -460,7 +460,7 @@ class HTTP:
 
             3. HTTP 401/404: image does not exist or is unauthorized.
 
-            4. HTTP 429: rate limite exceeded.
+            4. HTTP 429: rate limit exceeded.
 
          This method raises Image_Unavailable_Error in case 3. The caller is
          responsible for distinguishing cases 1 and 2."""
@@ -508,7 +508,7 @@ class HTTP:
    def manifest_to_file(self, path, msg, digest=None):
       """GET skinny manifest for the image and save it at path. If digest is
          given, use that to fetch the appropriate architecture; otherwise,
-         fetch the default manifest using the exising image reference."""
+         fetch the default manifest using the existing image reference."""
       if (digest is None):
          digest = self.ref.version
       else:

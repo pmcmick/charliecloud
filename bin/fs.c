@@ -122,7 +122,7 @@ char *getcwd_ch(void)
    Warnings:
 
      1. Records cannot contain the zero byte, and behavior is undefined if fp
-        containes any zeros and delimiter is not '\0'.
+        contains any zeros and delimiter is not '\0'.
 
      2. The returned buffer is likely larger than needed. We assume wasting
         this space is better than the overhead of realloc’ing down to a

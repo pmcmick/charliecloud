@@ -1437,7 +1437,7 @@ Implementation files (:code:`.c`) should normally use this order:
 library headers.
 
 :code:`all.h` is an auto-generated header file that includes all the other
-Charliecloud headers (except :code:`config.h`). It needs to come last bacause
+Charliecloud headers (except :code:`config.h`). It needs to come last because
 it disallows (at compile time) some library functions, which the library
 headers must use. Implementation files should include it rather than the
 individual headers to simplify dependency management, and also to consistently

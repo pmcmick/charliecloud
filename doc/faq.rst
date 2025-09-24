@@ -1092,7 +1092,7 @@ One fix is to configure your :code:`.bashrc` or equivalent to:
 
    .. code-block:: fish
 
-      # This file defines a docker(1) wrapper that (unconditionally) pre-pends
+      # This file defines a docker(1) wrapper that (unconditionally) prepends
       # sudo(8) and also sets proxy environment variables if needed. Save it as
       # “~/.config/fish/functions.docker.fish”. I think it’s better than configuring
       # a proxy in config.json [1] because it’s easier to switch between the proxy

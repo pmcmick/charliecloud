@@ -12,7 +12,7 @@
 # Permissions for this file:
 #
 # This file needs to be sourced, not executed. Because of this, the execute bit
-# for the file shoud remain unset for all permission groups.
+# for the file should remain unset for all permission groups.
 #
 # (sourcing versus executing: https://superuser.com/a/176788)
 
@@ -289,7 +289,7 @@ _ch_image_complete () {
     # here). We do this to prevent unexpected behavior resulting from the
     # current word being incomplete. The bash syntax we use to accomplish this
     # is “"${array[@]::$i}" "${array[@]:$i+1:${#array[@]}-1}"” which is
-    # analagous to “array[:i] + array[i+1:]” in Python, giving you all elements
+    # analogous to “array[:i] + array[i+1:]” in Python, giving you all elements
     # of the array, except for the one at index “i”. The syntax glossary at the
     # top of this file gives a breakdown of the constituent elements of this
     # hideous expression.
@@ -614,7 +614,7 @@ ch-completion () {
 
 _completion_opts="--disable --help --version --version-ok"
 
-# Yes, the untility function needs completion too...
+# Yes, the utility function needs completion too...
 #
 _ch_completion_complete () {
     local cur
@@ -938,7 +938,7 @@ _sanitized_tilde_expand () {
         user="$(echo "$1/" | sed -E 's|^~([^~/]*/).*|\1|g')"
         path="$(echo "$1" | sed -E 's|^~[^~/]*(.*)|\1|g')"
         eval "$(printf "home=~%q" "$user")"
-        # Check if “home” is a vaild directory.
+        # Check if “home” is a valid directory.
         # shellcheck disable=SC2154
         if [[ -d "$home" ]]; then
             # The first character of “path” is “/”. Since we've added a “/” to

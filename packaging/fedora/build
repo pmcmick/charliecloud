@@ -118,7 +118,7 @@ rpmbuild root:      %(rpmbuild)s
    os.rename("%s/%s" % (git_tmp, ch_tarball),
              "%s/%s" % (rpm_sources, ch_tarball))
 
-   # Copy lint configuration and patchs.
+   # Copy lint configuration and patches.
    # FIXME: Put version into destination sometime?
    shutil.copy("%s/packaging/fedora/charliecloud.rpmlintrc" % CH_BASE,
                "%s/charliecloud.rpmlintrc" % rpm_specs)

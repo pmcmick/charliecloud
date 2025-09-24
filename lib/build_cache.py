@@ -829,7 +829,7 @@ class Enabled_Cache:
                           "-m", "%s\n\n%s" % (msg, sid)], cwd=path)
       t.log("committed")
       # “git commit” does print the new commit’s hash without “-q”, but it
-      # also prints every file commited, which is rather enormous for us.
+      # also prints every file committed, which is rather enormous for us.
       # Therefore, retrieve the hash separately.
       cp = self.git(["rev-parse", "--short", "HEAD"], cwd=path)
       git_hash = cp.stdout.strip()

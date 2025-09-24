@@ -23,7 +23,7 @@ withdraw. If we have overly intrusive rules, people may feel unwelcome.
 
 This code of conduct summarizes expectations for everyone participating in the
 Charliecloud project. Importantly, these expectations apply regardless of
-other norms, policies, or codes of coduct that participants may be subject to
+other norms, policies, or codes of conduct that participants may be subject to
 (e.g., imposed by employers). We have deliberately chosen a plain-language
 approach to promote a culture of inclusion and respect.
 

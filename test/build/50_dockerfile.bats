@@ -173,7 +173,7 @@ EOF
     scope standard
     [[ $CH_TEST_BUILDER = ch-image ]] || skip 'ch-image only'
 
-    # Bad instruction. Also, -v should give interal blabber about the grammar.
+    # Bad instruction. Also, -v should give internal blabber about the grammar.
     run ch-image -v build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
 WEIRDAL
@@ -558,7 +558,7 @@ EOF
       [[ $output = *"/doesnotexist: no such file or directory"* ]]
    fi
 
-   # test that it fails if no paramaters
+   # test that it fails if no parameters
    run build_ -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
 SHELL ["/bin/sh"]

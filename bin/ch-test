@@ -81,7 +81,7 @@ Additional options:
   --fi-path PATH         path to libfabric provider injection target(s)
   --pack-dir DIR         packed image directory; same as \$CH_TEST_TARDIR
   --pack-fmt FMT         packed image format; same as \$CH_TEST_PACK_FMT
-  --pedandic {yes,no}    set pedantic mode rather than guessing
+  --pedantic {yes,no}    set pedantic mode rather than guessing
   --perm-dir DIR         permissions fixture dir, can repeat; \$CH_TEST_PERMDIRS
   --srun-mpi MPI         srun --mpi argument; see srun --mpi=list
   --sudo                 enable tests that need sudo
@@ -656,7 +656,7 @@ test_make_template_print () {
     local template
     template="./make-auto.d/$1"
 
-    # Subsitute template variables and remove “source” command that is only
+    # Substitute template variables and remove “source” command that is only
     # for ShellCheck.
       cat "$template" \
     | sed -E -e 's/^(source common\.bash.*)$/#\1/' \
@@ -719,7 +719,7 @@ version_check () {
     actual=$3
     if [[ $(  printf '%s\n%s\n' "$min" "$actual" \
             | sort -V | head -n1) != "$min" ]]; then
-        fatal "$desc: mininum version $min, found $actual"
+        fatal "$desc: minimum version $min, found $actual"
     fi
 }
 

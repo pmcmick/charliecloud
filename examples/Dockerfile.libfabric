@@ -54,7 +54,7 @@ FROM almalinux_8ch
 #     : unclear
 #
 #   a : OPA is covered by psm3.
-#   b : psm3 is preffered over psm2.
+#   b : psm3 is preferred over psm2.
 #   c : psm3 provides optimized performance for most verbs and socket devices
 #       Additionally, PSM3.x: 1) fully integrates the OFI provider and
 #       underlying PSM3 protocols/implementation, and 2) exports only OFI APIs.
@@ -155,7 +155,7 @@ RUN git clone https://github.com/openpmix/openpmix.git \
 # FLUX-PMI
 #
 # Flux requires a number of additional packages. We install them here to
-# distinquish between libfabric provider and flux-pmi dependencies.
+# distinguish between libfabric provider and flux-pmi dependencies.
 ARG FLUX_VERSION=0.45.0
 RUN dnf install -y \
                 czmq \

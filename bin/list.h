@@ -2,7 +2,7 @@
 
    Facilities for typed, heap or stack arrays terminated by an all-zeroes
    element. These are convenient to use because they are normal arrays and
-   compatible with lots of APIs. They also elminate the need for a wrapper
+   compatible with lots of APIs. They also eliminate the need for a wrapper
    struct that remembers anything, e.g. number and/or size of elements, and
    generic containers are very hard in C. Disadvantages do include
    (1) all-zero elements cannot be stored, (2) aggressive typecasting is often

@@ -115,7 +115,7 @@ load ../common
     #   1. Remove ch-test substitutions “%(foo)”, which confuse Bats.
     #
     #   2. Add the name of each command to a “true” argument to avoid warnings
-    #      about variables whos only reference is in that name.
+    #      about variables whose only reference is in that name.
     #
     #   3. Add extension “.bash” to “common” when needed.
     #

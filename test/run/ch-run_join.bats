@@ -494,7 +494,7 @@ unset_vars () {
     unset_vars
     ipc_clean_p
 
-    # Ensure the environment varible is set in both winner and loser to the
+    # Ensure the environment variable is set in both winner and loser to the
     # value specified in the winner.
     run sh - <<EOF
 for i in 1 2; do

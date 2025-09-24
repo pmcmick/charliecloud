@@ -267,7 +267,7 @@ void cdi_hook_ldconfig(struct container *c, void *d)
             (verbose >= LL_TRACE ? "-v" : NULL), NULL);
 }
 
-/** Installl a guest hook that runs @c ldconfig(8) on the directories the
+/** Install a guest hook that runs @c ldconfig(8) on the directories the
     requested CDI specs wanted. If there are none, do nothing, i.e., install
     no hook rather than a hook that processes no directories.
 
@@ -363,7 +363,7 @@ void cdi_init(struct cdi_config *cf)
       } else
          req_by_kind = true;
 
-   // Read CDI spec files in configured directories if neccessary, and keep
+   // Read CDI spec files in configured directories if necessary, and keep
    // them if requested.
    if (cf->res_all_p || req_by_kind)
       for (int i = 0; cf->spec_dirs[i] != NULL; i++) {

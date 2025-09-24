@@ -141,7 +141,7 @@ class Image_Pusher:
       #
       # Thus, to push images built (or pulled) with Charliecloud we ensure the
       # the total number of non-empty layers always totals one (1). To do this
-      # we iterate over the history entires backward searching for the first
+      # we iterate over the history entries backward searching for the first
       # non-empty entry and preserve it; all others are set to empty.
       hist = self.image.metadata["history"]
       non_empty_winner = None

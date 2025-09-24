@@ -222,7 +222,7 @@ fi
 # arguments are ignored if this is cat(1). (We also don’t want a progress bar if
 # stdin is not a terminal, but pv takes care of that). Note that we put the if
 # statement in the scope of the function because doing so ensures that it gets
-# evaulated after “quiet” is assigned an appropriate value by “parse_basic_arg”.
+# evaluated after “quiet” is assigned an appropriate value by “parse_basic_arg”.
 pv_ () {
     if command -v pv > /dev/null 2>&1 && [ "$log_level" -gt -1 ]; then
         pv -pteb "$@"

@@ -31,7 +31,7 @@ distinctions include:
   * A layer-free build cache based on Git rather than union-mount (overlay)
     filesystems and tarballs.
 
-  * Dockerfiles are parsed with a formal grammer.
+  * Dockerfiles are parsed with a formal grammar.
 
   * SquashFS image mounts are managed internally, linking directly with
     libsquashfuse.

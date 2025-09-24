@@ -224,7 +224,7 @@ class Image:
       return str(self.ref)
 
    @property
-   def deleteable(self):
+   def deletable(self):
       """True if it’s OK to delete me, either my unpack directory (a) is at
          the expected location within the storage directory xor (b) is not not
          but it looks like an image; False otherwise."""
@@ -479,7 +479,7 @@ class Image:
          if (not os.path.isdir(self.unpack_path)):
             ch.FATAL("can’t flatten: %s exists but is not a directory"
                   % self.unpack_path)
-         if (not self.deleteable):
+         if (not self.deletable):
             ch.FATAL("can’t flatten: %s exists but does not appear to be an image"
                      % self.unpack_path)
          ch.VERBOSE("removing image: %s" % self.unpack_path)
@@ -491,7 +491,7 @@ class Image:
       ch.VERBOSE("unpack path: %s" % self.unpack_path)
       if (not self.unpack_exist_p):
          ch.FATAL("image not found, can’t delete: %s" % self.ref)
-      if (self.deleteable):
+      if (self.deletable):
          ch.INFO("deleting image: %s" % self.ref)
          self.unpack_path.chmod_min()
          for (dir_, subdirs, _) in os.walk(self.unpack_path):
@@ -700,7 +700,7 @@ class Reference:
    # Reference parser object. Instantiating a parser took 100ms when we tested
    # it, which means we can’t really put it in a loop. But, at parse time,
    # “lark” may refer to a dummy module (see above), so we can’t populate the
-   # parser here either. We use a class varible and populate it at the time of
+   # parser here either. We use a class variable and populate it at the time of
    # first use.
    parser = None
 

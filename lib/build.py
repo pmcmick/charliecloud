@@ -37,7 +37,7 @@ def main(cli):
 ## Functions ##
 
 # Function that processes parsed CLI, modifying the passed “cli” object
-# appropriatley as it does. Returns the text of the file used for the build
+# appropriately as it does. Returns the text of the file used for the build
 # operation. Note that Python passes variables to functions by their object
 # reference, so changes made to mutable objects (which “cli” is) will persist in
 # the scope of the caller.'

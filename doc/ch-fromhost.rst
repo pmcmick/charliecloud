@@ -217,7 +217,7 @@ experimental and has a couple quirks.
    :code:`FI_PROVIDER`. The path to search for shared providers can be specified
    with :code:`FI_PROVIDER_PATH`. These variables can be inherited from the host
    or explicitly set with the container's environment file
-   :code:`/ch/environent` via :code:`--set-env`.
+   :code:`/ch/environment` via :code:`--set-env`.
 
    To avoid issues and reduce complexity, the inferred injection destination
    for libfabric providers and replacement will always at the path in the image
@@ -247,7 +247,7 @@ experimental and has a couple quirks.
    container functionality, e.g., :code:`glibc.so`, etc.
 
 4. At the time of this writing, a Cray Slingshot optimized provider is not
-   available; however, recent libfabric source acitivity indicates there may be
+   available; however, recent libfabric source activity indicates there may be
    at some point, see: https://github.com/ofiwg/libfabric/pull/7839We.
 
    For now, on Cray systems with Slingshot, CXI, we need overwrite the

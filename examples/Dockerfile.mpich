@@ -11,7 +11,7 @@ WORKDIR /usr/local/src
 #
 # Note --with-pm=no disables the hydra and gforker process manager; this
 # allows us to launch parallel jobs with slurm using PMIx or PMI2. As a
-# consequence, the mpiexec exectuable is no longer compiled or installed;
+# consequence, the mpiexec executable is no longer compiled or installed;
 # thus, single-node guest launch using mpiexec inside container is not
 # possible.
 #
