@@ -119,7 +119,7 @@ all-ch-image@:
 # nVidia GPU tests.
 # Note: no ARM nVidia runners as of 2025-05-30.
 gpu-nvidia:
-  extends: [.base, .rules-standard]
+  extends: [.base, .rules-premium]
   needs: ["all-ch-image@$ci_arch/$ci_gc/$ci_distro/$ci_prefix/$CH_TEST_PACK_FMT"]
   image: $CI_REGISTRY_IMAGE/ci_nvidia:$CI_COMMIT_REF_NAME
   tags: [saas-linux-medium-amd64-gpu-standard]

@@ -46,3 +46,15 @@
     - if: (   $CH_PIPELINE_MODE == "ci"
            && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train")
       when: on_success
+.rules-premium:
+  # Use this rule if the job requires some “Premium” level or above feature,
+  # e.g. GPU runners [1], so CI works in “Free” tier forks. We couldn’t find a
+  # way to test subscription tier directly, so just test if it’s in the
+  # original group. See: #2052.
+  #
+  # [1]: https://docs.gitlab.com/ci/runners/hosted_runners/gpu_enabled/
+  rules:
+    - if: (   $CH_PIPELINE_MODE == "ci"
+           && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
+           && $CI_PROJECT_ROOT_NAMESPACE == "charliecloud")
+      when: on_success
