@@ -45,6 +45,7 @@ make-deps-overview \
 man/README \
 py_env.rst \
 rd100-winner.png \
+releases \
 see_also.rst \
 tutorial.rst
 

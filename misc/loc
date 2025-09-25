@@ -116,6 +116,11 @@ Make
     script_exe make
     3rd_gen_scale 2.50
     end_of_line_continuation \\$
+Markdown
+    filter remove_between_general <!-- -->
+    filter remove_between_regex \[(comment|\/\/)?\]\s*:?\s*(<\s*>|#)?\s*\(.*? .*?\)
+    extension md
+    3rd_gen_scale 1.00
 patch
     filter remove_matches ^#
     filter remove_matches ^\-\-\-
@@ -274,6 +279,7 @@ countem "TEST SUITE & EXAMPLES" /tmp/loc.test
 # documentation
 find . -type f -a \( \
          -path './doc/*.rst' \
+      -o -path './doc/releases/*.md' \
       -o -path ./NOTICE \
       -o -path ./README.rst \
       -o -path ./doc/cdi-nvidia.json \
@@ -306,7 +312,8 @@ find . -type f -a \( \
      -o -path ./misc/branches-tidy \
      -o -path ./misc/gdb-backtrace \
      -o -path ./misc/grep \
-     -o -path ./misc/loc \) | sort > /tmp/loc.misc
+     -o -path ./misc/loc \
+     -o -path ./misc/tar-upload \) | sort > /tmp/loc.misc
 countem "MISCELLANEOUS" /tmp/loc.misc
 
 # ignored - this includes binaries and files we distribute but didn’t write
