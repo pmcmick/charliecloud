@@ -284,6 +284,12 @@ EOF
     echo "$output"
     [[ $status -eq 0 ]]
 
+    # --bind create mount point (destination does not exist)
+    echo \
+    run ch-run -W -b "${src}:/bigfoot" "$img" -- ls -lahR "/bigfoot"
+    echo "$output"
+    [[ $status -eq 0 ]]
+
     # --home
     run ch-run --home "$img" -- ls -lAh /home
     echo "$output"

@@ -270,7 +270,7 @@ void bind_mount(const char *src, const char *dst, const char *newroot,
             int fd;
             mkdirs(newroot, dirname_ch(dst), bind_mount_paths, scratch);
             T_e (fd = open(dst_full, O_CREAT|O_EXCL|O_WRONLY, 0600));
-            T_e (close(fd));
+            Z_e (close(fd)); // close(2) returns 0 on success
          }
       }
    }
