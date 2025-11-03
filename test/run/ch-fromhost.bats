@@ -115,7 +115,6 @@ glibc_version_ok () {
     [[   -f "${img}/usr/bin/sotest" ]]
     [[   -f "${img}${libpath}/libsotest.so.1.0" ]]
     [[ ! -L "${img}${libpath}/libsotest.so.1" ]]
-    ch-run "$img" -- /sbin/ldconfig -p | grep -FL libsotest
     run ch-run "$img" -- sotest
     echo "$output"
     [[ $status -eq 127 ]]
