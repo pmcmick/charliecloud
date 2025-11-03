@@ -310,32 +310,33 @@ void mem_log(const char *when)
    syslog(SYSLOG_PRI, "%s", s);
 #endif
 
-   // log GC stuff
 #ifdef HAVE_GC
+   // log GC stuff
    GC_get_prof_stats(&ps, sizeof(ps));
-   time_collecting = GC_get_full_gc_total_time();
-   // space
+   time_collecting = GC_get_full_gc_total_time(); // ms
    used = ps.heapsize_full - ps.free_bytes_full;
    used_prev = heapsize_prev - free_prev;
+
    s = asprintf_ch("gc:  %s: "
          "%zdkB %+zd (used %zdkB %+zd, free %zdkB %+zd, unmp %zdkB %+zd)",
          when,
-         kB(ps.heapsize_full), kB(ps.heapsize_full - heapsize_prev),
-         kB(used), kB(used - used_prev),
+         kB(ps.heapsize_full),   kB(ps.heapsize_full - heapsize_prev),
+         kB(used),               kB(used - used_prev),
          kB(ps.free_bytes_full), kB(ps.free_bytes_full - free_prev),
-         kB(ps.unmapped_bytes), kB(ps.unmapped_bytes - unmapped_prev));
+         kB(ps.unmapped_bytes),  kB(ps.unmapped_bytes - unmapped_prev));
    heapsize_prev = ps.heapsize_full;
-   free_prev = ps.free_bytes_full;
+   free_prev     = ps.free_bytes_full;
    unmapped_prev = ps.unmapped_bytes;
    DEBUG("%s", s);
 #ifdef ENABLE_SYSLOG
    syslog(SYSLOG_PRI, "%s", s);
 #endif
-   // time
+
+   // GC time: **only** the format specifiers are changed to match 'long'
    s = asprintf_ch("gc:  "
-         "%s: %ld collections (%+ld) in %zdms (%+zd)",
+         "%s: %ld collections (%+ld) in %ldms (%+ld)",
          when,
-         ps.gc_no, ps.gc_no - gc_no_prev,
+         (long)ps.gc_no, (long)(ps.gc_no - gc_no_prev),
          time_collecting, time_collecting - time_collecting_prev);
    gc_no_prev = ps.gc_no;
    time_collecting_prev = time_collecting;
