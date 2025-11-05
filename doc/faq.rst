@@ -923,13 +923,13 @@ This often occurs during an SSH-based Git clone. For example:
 
   FROM alpine:latest
   RUN apk add git openssh
-  RUN git clone git@github.com:hpc/charliecloud.git
+  RUN git clone git@gitlab.com:charliecloud/charliecloud.git
 
 .. code-block:: console
 
   $ ch-image build -t foo -f ./Dockerfile .
   [...]
-  3 RUN ['/bin/sh', '-c', 'git clone git@github.com:hpc/charliecloud.git']
+  3 RUN ['/bin/sh', '-c', 'git clone git@gitlab.com:charliecloud/charliecloud.git']
   Cloning into 'charliecloud'...
   The authenticity of host 'github.com (140.82.113.3)' can’t be established.
   RSA key fingerprint is SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8.
@@ -951,7 +951,7 @@ Solutions include:
 
        FROM alpine:latest
        RUN apk add git
-       RUN git clone https://github.com/hpc/charliecloud.git
+       RUN git clone https://gitlab.com/charliecloud/charliecloud.git
 
   2. Approve the connection interactively by typing :code:`yes`. Note this
      will record details of the connection within the image, including IP
@@ -969,7 +969,7 @@ Solutions include:
        RUN apk add git openssh
        RUN printf 'StrictHostKeyChecking=no\nUserKnownHostsFile=/dev/null\n' \
            >> /etc/ssh/ssh_config
-       RUN git clone git@github.com:hpc/charliecloud.git
+       RUN git clone git@gitlab.com:charliecloud/charliecloud.git
 
      Check your institutional policy on whether this is permissible, though
      it’s worth noting that users `almost never
@@ -987,7 +987,7 @@ Solutions include:
        FROM alpine:latest
        RUN apk add git openssh
        ARG GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-       RUN git clone git@github.com:hpc/charliecloud.git
+       RUN git clone git@gitlab.com:charliecloud/charliecloud.git
 
   5. Add the remote host to the system known hosts file, e.g.:
 
@@ -996,7 +996,7 @@ Solutions include:
        FROM alpine:latest
        RUN apk add git openssh
        RUN echo 'github.com,140.82.112.4 ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAQEAq2A7hRGmdnm9tUDbO9IDSwBK6TbQa+PXYPCPy6rbTrTtw7PHkccKrpp0yVhp5HdEIcKr6pLlVDBfOLX9QUsyCOV0wzfjIJNlGEYsdlLJizHhbn2mUjvSAHQqZETYP81eFzLQNnPHt4EVVUh7VfDESU84KezmD5QlWpXLmvU31/yMf+Se8xhHTvKSCZIFImWwoG6mbUoWf9nzpIoaSjB+weqqUUmpaaasXVal72J+UX2B+2RPW3RcT0eOzQgqlJL3RKrTJvdsjE3JEAvGq3lGHSZXy28G3skua2SmVi/w4yCE6gbODqnTWlg7+wC604ydGXA8VJiS5ap43JXiUFFAaQ==' >> /etc/ssh/ssh_known_hosts
-       RUN git clone git@github.com:hpc/charliecloud.git
+       RUN git clone git@gitlab.com:charliecloud/charliecloud.git
 
      This records connection details in both the Dockerfile and the image.
 

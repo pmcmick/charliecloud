@@ -22,9 +22,9 @@ Build and install from source
 Using release tarball
 ---------------------
 
-We provide `tarballs <https://github.com/hpc/charliecloud/releases>`_ with a
-fairly standard :code:`configure` script. Thus, build and install can be as
-simple as::
+We provide `tarballs <https://gitlab.com/charliecloud/charliecloud/-/releases>`_
+with a fairly standard :code:`configure` script. Thus, build and install can be
+as simple as::
 
   $ ./configure
   $ make
