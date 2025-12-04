@@ -199,8 +199,9 @@ int main(int argc, char *argv[])
          .container_uid = geteuid(),
          .env_expand = true,
          .environ = list_copy(environ, sizeof(environ[0])),
-         .hooks_host = list_new(0, sizeof(struct hook)),
+         .hooks_all = list_new(0, sizeof(struct hook)),
          .hooks_guest = list_new(0, sizeof(struct hook)),
+         .hooks_host = list_new(0, sizeof(struct hook)),
          .host_home = NULL,
          .img_ref = NULL,
          .initial_dir = NULL,
@@ -359,7 +360,7 @@ void hook_envs_def_last(struct container *c, void *d)
 /* Install hooks for environment variable changes. */
 void hooks_env_install(struct args *args)
 {
-   hook_add(&args->c.hooks_guest, HOOK_DUP_FAIL,
+   hook_add(&args->c.hooks_all, HOOK_DUP_FAIL,
             "env-def-first", hook_envs_def_first, NULL);
 
    for (int i = 0; args->env_options[i].opt != ENV_END; i++) {
@@ -416,10 +417,10 @@ void hooks_env_install(struct args *args)
          T__ (false);  // unreachable
          break;
       }
-      hook_add(&args->c.hooks_guest, HOOK_DUP_OK, name, f, d);
+      hook_add(&args->c.hooks_all, HOOK_DUP_OK, name, f, d);
    }
 
-   hook_add(&args->c.hooks_guest, HOOK_DUP_FAIL,
+   hook_add(&args->c.hooks_all, HOOK_DUP_FAIL,
             "env-def-last", hook_envs_def_last, NULL);
 }
 

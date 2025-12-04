@@ -80,23 +80,9 @@ struct {
    char *sem_name;
    sem_t *sem;
    char *shm_name;
-   int shm_fd;
-   /* WARNINGS about this shared memory struct:
-
-      1. Unless otherwise noted, members are write-once by the join winner and
-         thus may be accessed anytime after initialization.
-
-      2. The last member is a “flexible array member” [1] used to communicate
-         the winner’s container environment to the losers. Know the caveats of
-         this obscure C99 feature! Importantly, this means that
-         sizeof(join.shared) is not the real size of the struct.
-
-      [1]: https://en.wikipedia.org/wiki/Flexible_array_member */
    struct {
       pid_t winner_pid;
       int proc_left_ct;  // serial-only access
-      size_t env_byte_ct;
-      char environ[];
    } *shared;
 } join;
 
@@ -112,8 +98,6 @@ void bind_mounts(const struct bind *binds, const char *newroot,
                  unsigned long flags, const char * scratch);
 void join_begin(const char *join_tag);
 void join_end(int join_ct);
-void join_env_save(char **env);
-char **join_env_read();
 void mounts_setup(struct container *c);
 void namespace_join(pid_t pid, const char *ns);
 void namespaces_join(pid_t pid);
@@ -326,12 +310,10 @@ void containerize(struct container *c)
       hooks_run(c, "host", c->hooks_host);
       pivot(c);
       hooks_run(c, "guest", c->hooks_guest);
-      if (c->join)
-         join_env_save(c->environ);
    } else {
       namespaces_join(join.shared->winner_pid);
-      c->environ = join_env_read();
    }
+   hooks_run(c, "guest", c->hooks_all);
    if (c->join)
       join_end(c->join_ct);
 
@@ -437,6 +419,7 @@ enum img_type image_type(const char *ref, const char *storage_dir)
 /* Begin coordinated section of namespace joining. */
 void join_begin(const char *join_tag)
 {
+   int fd;
    join.sem_name = cat("/ch-run_sem-", join_tag);
    join.shm_name = cat("/ch-run_shm-", join_tag);
 
@@ -446,26 +429,25 @@ void join_begin(const char *join_tag)
    sem_timedwait_relative(join.sem, JOIN_TIMEOUT);
 
    // Am I the winner?
-   join.shm_fd = shm_open(join.shm_name, O_CREAT|O_EXCL|O_RDWR, 0600);
-   if (join.shm_fd > 0) {
+   fd = shm_open(join.shm_name, O_CREAT|O_EXCL|O_RDWR, 0600);
+   if (fd > 0) {
       VERBOSE("join: I won");
       join.winner_p = true;
       // WARNING: The segment is resized later in join_env_save().
-      Z_e (ftruncate(join.shm_fd, sizeof(*join.shared)));
+      Z_e (ftruncate(fd, sizeof(*join.shared)));
    } else {
       T_e (errno == EEXIST);
       VERBOSE("join: I lost");
       join.winner_p = false;
-      join.shm_fd = shm_open(join.shm_name, O_RDWR, 0);
-      T_e (join.shm_fd > 0);
+      fd = shm_open(join.shm_name, O_RDWR, 0);
+      T_e (fd > 0);
    }
 
-   T_e (join.shared = mmap(NULL, sizeof(*join.shared), PROT_READ|PROT_WRITE,
-                      MAP_SHARED, join.shm_fd, 0));
-   if (!join.winner_p)  // Winner doesn’t yet know saved environment size.
-      T_e (join.shared = mremap(join.shared, sizeof(*join.shared),
-                                sizeof(*join.shared) + join.shared->env_byte_ct,
-                                MREMAP_MAYMOVE));
+   join.shared = mmap(NULL, sizeof(*join.shared), PROT_READ|PROT_WRITE,
+                      MAP_SHARED, fd, 0);
+   T__ (join.shared != NULL);
+   Z_e (close(fd));
+
 
    // Winner keeps lock; losers parallelize (winner will be done by now).
    if (!join.winner_p)
@@ -495,56 +477,12 @@ void join_end(int join_ct)
 
    Z_e (sem_post(join.sem));  // parallelize (all)
 
-   Z_e (munmap(join.shared, sizeof(*join.shared) + join.shared->env_byte_ct));
-   Z_e (close(join.shm_fd));
+   Z_e (munmap(join.shared, sizeof(*join.shared)));
    Z_e (sem_close(join.sem));
 
    VERBOSE("join: done");
 }
 
-/** Read an environment array from the join shared memory.
-
-    @returns an @c environ(7) style array of equals-delimited strings. */
-char **join_env_read()
-{
-   char **env;
-
-   T__ (!join.winner_p);  // should work but unexpected
-
-   env = environ_unserialize(join.shared->environ, join.shared->env_byte_ct);
-   VERBOSE("join: restored %zu environment variables from %zu bytes",
-           list_count(env, sizeof(env[0])), join.shared->env_byte_ct);
-   return env;
-}
-
-/** Save an environment array into the join shared memory.
-
-      @param env  Array of @c environ(7) style variable definition strings to
-                  save.
-
-    @warning Must only be called by the join winner during its serialized
-    setup code. */
-void join_env_save(char **env)
-{
-   size_t env_byte_ct;
-   char *buf;
-
-   T__ (join.winner_p);
-
-   // Can’t serialize directly into the shared memory because we don’t know
-   // how long the buffer is until we make it.
-   buf = environ_serialize(env, &env_byte_ct);
-
-   Z_e (ftruncate(join.shm_fd, sizeof(*join.shared) + env_byte_ct));
-   T_e (join.shared = mremap(join.shared, sizeof(*join.shared),
-                             sizeof(*join.shared) + env_byte_ct,
-                             MREMAP_MAYMOVE));
-   memcpy(join.shared->environ, buf, env_byte_ct);
-   join.shared->env_byte_ct = env_byte_ct;
-
-   VERBOSE("join: saved %zu environment variables as %zu bytes",
-           list_count(env, sizeof(env[0])), env_byte_ct);
-}
 
 /* Set up the container filesystem tree. Namespaces must already be done. */
 void mounts_setup(struct container *c)

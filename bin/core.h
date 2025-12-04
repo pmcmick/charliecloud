@@ -50,8 +50,9 @@ struct container {
    uid_t container_uid;  // UID to use in container
    char **environ;       // container environment
    bool env_expand;      // expand variables in --set-env
-   struct hook *hooks_host;   // before pivot_root(2)
+   struct hook *hooks_all;    // after pivot_root(2) all join members
    struct hook *hooks_guest;  // after pivot_root(2)
+   struct hook *hooks_host;   // before pivot_root(2)
    char *host_home;      // if --home, host path to user homedir, else NULL
    char *img_ref;        // image description from command line
    char *initial_dir;    // path of initial CWD of user command
