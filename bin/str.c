@@ -207,7 +207,7 @@ char *replace_char(const char *s, char old, char new)
    char *ret = strdup_ch(s);
 
    for (int i = 0; ret[i] != '\0'; i++)
-      if(ret[i] == old)
+      if (ret[i] == old)
          ret[i] = new;
 
    return ret;

@@ -147,8 +147,13 @@ def parse_tree_traverse(tree, image_ct_, cli_):
    if ((cli.force != ch.Force_Mode.NONE) and ml.miss_ct != 0):
       ch.INFO("--force=%s: modified %d RUN instructions"
               % (cli.force.value, forcer.run_modified_ct))
+
    ch.INFO("grown in %d instructions: %s"
            % (ml.instruction_total_ct, ml.inst_prev.image))
+
+   # Make sure entrypoint/cmd files are created
+   ml.inst_prev.image.metadata_config_entrypoint_cmd()
+
    # FIXME: remove when we’re done encouraging people to use the build cache.
    if (isinstance(bu.cache, bu.Disabled_Cache)):
       ch.INFO("build slow? consider enabling the build cache",
@@ -651,6 +656,30 @@ class Arg_First_Equals_G(Arg_First):
          v = unescape(self.tree.terminal("STRING_QUOTED"))
       return v
 
+class CommandInstructions(Instruction):
+   __slots__ = ("cmd",)
+
+   @property
+   def str_(self):
+      return str(self.cmd)
+
+   def execute(self):
+      return super().execute()
+
+   def prepare(self, miss_ct):
+      if self.tree.child("string_list"):
+         self.cmd = [ch.variables_sub(unescape(i), self.env_build)
+                  for i in self.tree.child("string_list").terminals("STRING_QUOTED")]
+      elif self.tree.child("line"):
+         self.cmd = ch.variables_sub(self.tree.child("line").terminals_cat("LINE_CHUNK"),
+                                 self.env_build)
+      ch.VERBOSE("CommandInstructions: %s" % self.cmd)
+      self.image.metadata[self.instruction] = self.cmd
+      return super().prepare(miss_ct)
+
+class Cmd_G(CommandInstructions):
+   __slots__ = ()
+   instruction = "cmd"
 
 class Copy_G(Copy):
 
@@ -876,6 +905,9 @@ class Directive_G(Instruction_Supported_Never):
       ch.WARNING("not supported, ignored: parser directives")
       raise Instruction_Ignored()
 
+class Entrypoint_G(CommandInstructions):
+   __slots__ = ()
+   instruction = "entrypoint"
 
 class Env(Instruction):
 

@@ -292,10 +292,8 @@ ONBUILD foo
 EOF
     echo "$output"
     [[ $status -eq 0 ]]
-    [[ $(echo "$output" | grep -Ec 'not yet supported.+instruction') -eq 8 ]]
+    [[ $(echo "$output" | grep -Ec 'not yet supported.+instruction') -eq 4 ]]
     [[ $output = *'warning: not yet supported, ignored: issue #782: ADD instruction'* ]]
-    [[ $output = *'warning: not yet supported, ignored: issue #780: CMD instruction'* ]]
-    [[ $output = *'warning: not yet supported, ignored: issue #780: ENTRYPOINT instruction'* ]]
     [[ $output = *'warning: not yet supported, ignored: issue #788: ONBUILD instruction'* ]]
 
     # .dockerignore files
@@ -1299,6 +1297,147 @@ EOF
     [[ $status -eq 1 ]]
     [[ ${lines[-3]} = 'error: image ref syntax, char 1: /alpine:3.17' ]]
 }
+
+
+@test 'Dockerfile: ENTRYPOINT and CMD support' {
+    scope standard
+    [[ $CH_TEST_BUILDER = ch-image ]] || skip 'ch-image only'
+    mkdir -p "$BATS_TEST_TMPDIR"
+
+    # Case 1: No ENTRYPOINT, no CMD
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+EOF
+    run ch-run tmpimg echo cmd
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "cmd" ]]
+
+    # Case 2: No ENTRYPOINT, CMD in shell form
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+CMD echo cmd
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "cmd" ]]
+
+    # Case 3: No ENTRYPOINT, CMD in exec form
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+CMD ["echo", "cmd"]
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "cmd" ]]
+
+    # Case 4: ENTRYPOINT in exec form, no CMD
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT ["echo", "entrypoint"]
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint" ]]
+
+    # Case 5: ENTRYPOINT in exec form, CMD in exec form
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT ["echo", "entrypoint"]
+CMD ["cmd"]
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint cmd" ]]
+
+    # Case 6: ENTRYPOINT in exec form, CMD in shell form
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT ["echo", "entrypoint"]
+CMD echo cmd
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint /bin/sh -c echo cmd" ]]
+
+    # Case 7: ENTRYPOINT in shell form, no CMD
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT echo entrypoint
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint" ]]
+
+    # Case 8: ENTRYPOINT in shell form, CMD in exec form
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT echo entrypoint
+CMD ["echo", "cmd"]
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint" ]]
+
+    # Case 9: ENTRYPOINT in shell form, CMD in shell form
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT echo entrypoint
+CMD echo cmd
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint" ]]
+
+    # Case 10: ENTRYPOINT, CMD, with user args
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT ["echo", "entrypoint"]
+CMD ["cmd"]
+EOF
+    run ch-run tmpimg -- arg1 arg2
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint arg1 arg2" ]]
+
+    # Case 11: No ENTRYPOINT, no CMD, no user args
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+EOF
+    run ch-run tmpimg -- -
+    echo "$output"
+    [[ $status -ne 0 ]]
+    [[ "$output" =~ "No CMD, ENTRYPOINT, or command specified" ]]
+
+    # Case 12: No ENTRYPOINT, no CMD, with user args
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+EOF
+    run ch-run tmpimg -- echo arg1
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "arg1" ]]
+
+    # Case 13: ENTRYPOINT, with user args
+    run ch-image build -t tmpimg -f - "$BATS_TEST_TMPDIR" <<'EOF'
+FROM alpine
+ENTRYPOINT ["echo", "entrypoint"]
+EOF
+    run ch-run tmpimg -- arg1
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "entrypoint arg1" ]]
+
+}
+
 
 # Test for Lark issue #237: lark.exceptions.UnexpectedEOF if file doesn’t end
 # in newline.

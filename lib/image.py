@@ -95,7 +95,7 @@ start: dockerfile
 // First instruction must be ARG or FROM, but that is not a syntax error.
 dockerfile: _NEWLINES? ( arg_first | directive | comment )* ( instruction | comment )*
 
-?instruction: _WS? ( arg | copy | env | from_ | label | rsync | run | shell | workdir | uns_forever | uns_yet )
+?instruction: _WS? ( arg | cmd | copy | entrypoint | env | from_ | label | rsync | run | shell | workdir | uns_forever | uns_yet )
 
 directive.2: _WS? "#" _WS? DIRECTIVE_NAME "=" _line _NEWLINES
 DIRECTIVE_NAME: ( "escape" | "syntax" )
@@ -114,6 +114,11 @@ arg_first_equals: WORD "=" ( WORD | STRING_QUOTED )
 copy: "COPY"i ( _WS option )* _WS ( copy_list | copy_shell ) _NEWLINES
 copy_list.2: _string_list
 copy_shell: WORD ( _WS WORD )+
+
+cmd: "CMD"i _WS (string_list | line) _NEWLINES
+entrypoint: "ENTRYPOINT"i _WS (string_list | line) _NEWLINES
+string_list: _string_list
+line: _line
 
 env: "ENV"i _WS ( env_space | env_equalses ) _NEWLINES
 env_space: WORD _WS _line
@@ -142,7 +147,7 @@ uns_forever: UNS_FOREVER _WS _line _NEWLINES
 UNS_FOREVER: ( "EXPOSE"i | "HEALTHCHECK"i | "MAINTAINER"i | "STOPSIGNAL"i | "USER"i | "VOLUME"i )
 
 uns_yet: UNS_YET _WS _line _NEWLINES
-UNS_YET: ( "ADD"i | "CMD"i | "ENTRYPOINT"i | "ONBUILD"i )
+UNS_YET: ( "ADD"i | "ONBUILD"i )
 
 /// Common ///
 
@@ -316,12 +321,34 @@ class Image:
       ch.VERBOSE("skipped %d empty layers" % empty_cnt)
       return layers
 
+   def metadata_config_entrypoint_cmd(self):
+      def format_args(arg, metadata):
+        """Format ENTRYPOINT and CMD to null-delim string"""
+        if isinstance(arg, str):
+            arg = metadata["shell"] + [arg]
+        if arg:
+            return "\0".join(arg) + "\0"
+        return None
+
+      path_entrypoint = self.metadata_path // "entrypoint"
+      path_cmd = self.metadata_path // "cmd"
+
+      entrypoint_data = format_args(self.metadata.get("entrypoint", []), self.metadata)
+      cmd_data = format_args(self.metadata.get("cmd", []), self.metadata)
+
+      if entrypoint_data:
+         path_entrypoint.file_write(entrypoint_data)
+      if cmd_data:
+         path_cmd.file_write(cmd_data)
+
    def metadata_init(self):
       "Initialize empty metadata structure."
       # Elsewhere can assume the existence and types of everything here.
       self.metadata = { "arch": ch.arch_host.split("/")[0],  # no variant
                         "arg": { **ARG_DEFAULTS_MAGIC, **ARG_DEFAULTS },
+                        "cmd": list(),
                         "cwd": "/",
+                        "entrypoint": list(),
                         "env": dict(),
                         "history": list(),
                         "labels": dict(),
@@ -434,6 +461,8 @@ class Image:
       ch.VERBOSE("ensuring volume directories exist")
       for path in metadata["volumes"]:
          (self.unpack_path // path).mkdirs()
+
+      self.metadata_config_entrypoint_cmd()
 
    def tarballs_write(self, tarball_dir):
       """Write one uncompressed tarball per layer to tarball_dir. Return a

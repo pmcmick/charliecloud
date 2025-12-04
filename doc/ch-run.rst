@@ -11,7 +11,7 @@ Synopsis
 
 ::
 
-  $ ch-run [OPTION...] IMAGE -- COMMAND [ARG...]
+  $ ch-run [OPTION...] IMAGE -- COMMAND [ARG1 [ARG2 [...]]]
 
 
 Description
@@ -23,6 +23,22 @@ directory, (2) the name of an image in :code:`ch-image` storage (e.g.
 :code:`example.com:5050/foo`) or, if the proper support is enabled, (3) a
 SquashFS archive. :code:`ch-run` does not use any setuid or setcap helpers,
 even when mounting SquashFS images with FUSE.
+
+Run a command in a fully unprivileged Charliecloud container. This program
+does not use any setuid or setcap helpers, even when using FUSE.
+
+:code:`IMAGE` can be (1) a path to a directory, (2) the name of an image in
+:code:`ch-image` storage (e.g. :code:`example.com:5050/foo`) or, if the proper
+support is enabled, (3) a SquashFS archive.
+
+:code:`COMMAND` is the name of the program to run inside the container, which
+is given zero or more arguments :code:`ARGn`. If :code:`COMMAND` is
+“:code:`-`” (i.e., a single hyphen), the command and initial arguments are
+computed as specified by :code:`ENTRYPOINT`, :code:`CMD`, and :code:`SHELL`
+instructions in the Dockerfile that built the image (just like Docker). See
+below, as this procedure can be confusing.
+
+Options:
 
   :code:`-b`, :code:`--bind=SRC[:DST]`
     Bind-mount :code:`SRC` at guest :code:`DST`. The default destination if
@@ -221,6 +237,335 @@ even when mounting SquashFS images with FUSE.
    or capabilities.
 
 
+Determining the containerized command
+=====================================
+
+Background
+----------
+
+UNIX processes execute a sub-program by specifying a list of strings: the
+program to execute followed by its arguments, if any. (The notion of a
+singular “command line” is a shell thing, not a UNIX thing.)
+
+For example, if you run the the shell command :code:`cc -o foo foo.c`, the
+shell splits that string into *words* using complicated rules (e.g., `for Bash
+<https://www.gnu.org/software/bash/manual/html_node/Shell-Operation.html>`_)
+into the list of four strings :code:`cc`, :code:`-o`, :code:`foo`,
+:code:`foo.c`, which UNIX can then execute.
+
+.. note::
+
+   If you want to learn more, the relevant libc functions are the
+   :code:`exec(3)` `family
+   <https://man7.org/linux/man-pages/man3/exec.3.html>`_; see e.g. musl’s
+   straightforward `implementation
+   <https://github.com/kraj/musl/blob/1880359/src/process/execvp.c>`_. The
+   `system call <https://man7.org/linux/man-pages/man2/execve.2.html>`_ is
+   :code:`execve(2)`.
+
+:code:`ch-run(1)` works the same way, except it sets up or joins a container
+before executing the sub-program. This brings us to the question: *What is the
+list of strings that Charliecloud executes?*
+
+As described above, this list is given on the command line. :code:`ch-run(1)`
+expects — after its own options and the container image (:code:`IMAGE` above)
+— at least one argument specifying :code:`COMMAND` and its arguments.
+
+Default
+-------
+
+If :code:`COMMAND` anything other than a single hyphen, the command list is
+simply everything after Charliecloud’s arguments, split by the shell into
+words. For example, the command::
+
+   $ ch-run alpine:3.17 -- echo -e 'hello world'
+
+will execute the containerized command [:code:`echo`, :code:`-e`, :code:`hello
+world`], i.e., a list of 3 strings. (The :code:`--` tells :code:`ch-run` that
+its own arguments are finished. It is not always required, but it’s a best
+practice and in this case prevents :code:`ch-run` from trying and failing to
+interpret :code:`echo`’s :code:`-e` argument.)
+
+In this case, whether and how the image specifies :code:`ENTRYPOINT` and
+:code:`CMD` has no effect. This is the historical Charliecloud behavior.
+
+Using :code:`ENTRYPOINT` and/or :code:`CMD`
+-------------------------------------------
+
+If :code:`COMMAND` is a single hyphen, i.e. :code:`-`, then the container’s
+default command is used. These are specified at build time with Dockerfile
+instructions. :code:`ENTRYPOINT` is the default command and its required
+arguments (possibly mediated by :code:`SHELL` as described in the next
+section), while :code:`CMD` is the default command’s default optional
+arguments, used if no optional arguments are given on the command line. At
+least one of :code:`ENTRYPOINT` and :code:`CMD` must be specified in the
+image.
+
+Because the default command must be specifically requested, :code:`ch-run` has
+no :code:`--entrypoint` option, unlike Docker and Podman. Otherwise,
+:code:`ch-run` should be bug-compatible with Docker with respect to these
+three instructions. Note that the actual behavior, described here to the best
+of our ability, differs somewhat from the `Docker documentation
+<https://docs.docker.com/reference/dockerfile/>`_.
+
+Both :code:`ENTRYPOINT` and :code:`CMD` specify a list of strings (regardless
+of whether the “exec” or “shell” form, which we’ll get to shortly). If the
+instruction is absent, the corresponding list is empty. The containerized
+command is then the concatenation of the :code:`ENTRYPOINT` list with
+:code:`ARGn` from the command line, if any, otherwise the :code:`CMD` list.
+
+For example, suppose we have an image :code:`hello` built with this
+Dockerfile:
+
+.. code-block:: docker
+
+   FROM alpine:3.17
+   ENTRYPOINT [ "echo", "hello" ]
+   CMD [ "world" ]
+
+By default, both :code:`ENTRYPOINT` and :code:`CMD` are ignored::
+
+   $ ch-run hello -- printf "trosseau whirled"
+   trosseau whirled
+
+Here, the containerized command list is entirely from the command line:
+[:code:`printf`, :code:`hello whirled`] (2 items).
+
+We can request use of both defaults with a :code:`COMMAND` of hyphen and no
+:code:`ARGn`::
+
+   $ ch-run hello -- -
+   hello world
+
+This executes [:code:`echo`, :code:`hello`, :code:`world`], i.e.
+:code:`ENTRYPOINT`’s list [:code:`echo`, :code:`hello`] followed by
+:code:`CMD`’s [:code:`world`].
+
+Finally, we can use the default command and required args from the image but
+optional arguments from the command line with a :code:`COMMAND` of hyphen and at
+least one code:`ARGn`::
+
+   $ ch-run hello -- - unfurled
+
+This executes [:code:`echo`, :code:`hello`, :code:`unfurled`], i.e.
+:code:`ENTRYPOINT`’s two-item list followed by [:code:`unfurled`] from the
+command line.
+
+.. warning::
+
+   There is no way to override an image’s non-empty :code:`CMD` with an empty
+   optional argument list.
+
+Shell form of :code:`ENTRYPOINT` and/or :code:`CMD`
+---------------------------------------------------
+
+The :code:`ENTRYPOINT` and :code:`CMD` instructions can be given in “shell
+form”, in which case the single instruction argument is combined with any
+prior :code:`SHELL`, or [:code:`/bin/sh`, :code:`-c`] by default, to create a
+three-item list that is then processed as described above.
+
+For example, the following two Dockerfiles are equivalent:
+
+.. code-block:: docker
+
+   FROM alpine:3.17
+   ENTRYPOINT echo hello
+   CMD ["world"]
+
+.. code-block:: docker
+
+   FROM alpine:3.17
+   ENTRYPOINT ["/bin/sh", "-c", "echo hello"]
+   CMD ["world"]
+
+Use of shell-form :code:`ENTRYPOINT` or :code:`CMD` is discouraged because it
+can lead to counterintuitive behavior. For example, the following two
+Dockerfiles are also equivalent:
+
+.. code-block:: docker
+
+   FROM alpine:3.17
+   ENTRYPOINT echo a 0='$0' 1='$1' 2='$2'
+   SHELL ["/bin/moustache", "-c"]
+   CMD echo b
+
+.. code-block:: docker
+
+   FROM alpine:3.17
+   ENTRYPOINT ["/bin/sh", "-c", "echo 0='$0' 1='$1' 2='$2'"]
+   CMD ["/bin/moustache", "-c", "echo b"]
+
+Executing these defaults yields::
+
+   $ ch-run hello -- -
+   a 0='/bin/moustache' '1=-c' 2='echo b'
+
+Puzzled? Us too. The executed command list is [:code:`/bin/sh`, :code:`-c`,
+:code:`echo 0='\$0' 1='\$1' 2='\$2'`, :code:`/bin/moustache`, :code:`-c`,
+:code:`echo b`] (6 items), computed by concatenating the :code:`ENTRYPOINT`
+and :code:`CMD` lists, just as above. :code:`CMD`’s list is then (per `POSIX
+<https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html>`_)
+*arguments to the script* given for :code:`-c`. This behavior is not
+well-known because that script usually doesn’t take any arguments.
+
+If :code:`ARGn` is given on the command line, those will also become arguments
+to the code:`-c` script::
+
+   $ ch-run hello -- - echo c d
+   a 0='echo' 1='c' 2='d'
+
+Docker does this too, despite `documenting that
+<https://docs.docker.com/reference/dockerfile/#shell-form-entrypoint-example>`_
+shell-form :code:`ENTRYPOINT` “will ignore any :code:`CMD` or :code:`docker
+run` command line arguments”::
+
+   $ cat Dockerfile
+   FROM alpine:3.17
+   ENTRYPOINT echo a 0=$0 1=$1 2=$2
+   SHELL ["/bin/moustache", "-c"]
+   CMD echo b
+   $ docker build -t hello .
+   [...]
+   Successfully tagged hello:latest
+   $ docker run hello
+   a 0=/bin/moustache 1=-c 2=echo b
+
+ENTRYPOINT and CMD Comprehensive Examples
+-----------------------------------------
+
+1. No ENTRYPOINT:
+~~~~~~~~~~~~~~~~~
+
+**1.1 No CMD:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  # No ENTRYPOINT or CMD
+
+Output::
+
+  $ ch-run hello -- -
+  Error: No CMD, ENTRYPOINT, or command specified
+
+**1.2 CMD in shell form:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  CMD echo b
+
+Output::
+
+  $ ch-run hello -- -
+  b
+
+**1.3 CMD in exec form:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  CMD ["echo", "b"]
+
+Output::
+
+  $ ch-run hello -- -
+  b
+
+2. ENTRYPOINT in Exec Form:
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**2.1 No CMD:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  ENTRYPOINT ["echo", "a"]
+
+Output::
+
+  $ ch-run hello -- -
+  a
+
+**2.2 CMD in exec form:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  ENTRYPOINT ["echo", "a"]
+  CMD ["b"]
+
+When both the :code:`ENTRYPOINT` and :code:`CMD` are in exec form, the
+:code:`CMD` is appended to the :code:`ENTRYPOINT` command to create the
+command `echo a b`, which produces the output::
+
+  $ ch-run hello -- -
+  a b
+
+**2.3 CMD in shell form:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  ENTRYPOINT ["echo", "a"]
+  CMD echo b
+
+When :code:`ENTRYPOINT` is in exec form and :code:`CMD` is in shell form,
+they concatenate to form a command such as, `echo a /bin/sh -c  "echo b"`, which
+produces the output::
+
+  $ ch-run hello -- -
+  a /bin/sh -c echo b
+
+3. ENTRYPOINT in Shell Form:
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**3.1 No CMD:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  ENTRYPOINT echo a
+
+Output::
+
+  $ ch-run hello -- -
+  a
+
+**3.2 CMD in exec form:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  ENTRYPOINT echo a
+  CMD ["echo", "b"]
+
+Similar to the previous example, when :code:`ENTRYPOINT` is in shell form and
+:code:`CMD` is in exec form, they concatenate to form a command such as,
+`/bin/sh -c "echo a" "echo b"`. The second argument is unused by the shell
+command, and executes `echo a` then exits, which produces the output::
+
+  $ ch-run hello -- -
+  a
+
+**3.3 CMD in shell form:**
+
+.. code-block:: docker
+
+  FROM alpine:3.17
+  ENTRYPOINT echo a
+  CMD echo b
+
+When :code:`ENTRYPOINT` and :code:`CMD` are in shell form, :code:`ENTRYPOINT`,
+they concatenate to form a command such as,
+`/bin/sh -c "echo a" /bin/sh -c "echo b"`. The :code:`CMD` part becomes an
+unused argument to the first shell command, which executes `echo a` then exits,
+which produces the output::
+
+  $ ch-run hello -- -
+  a
+
+
 Image format
 ============
 
@@ -264,8 +609,8 @@ value-add over the standard, unwrapped commands.
    processes. Therefore, if the user command spawns child processes and then
    exits before them (e.g., some daemons), those children will have the image
    unmounted from underneath them. In this case, the workaround is to
-   mount/unmount using external tools. We expect to remove this limitation in a
-   future version.
+   mount/unmount using external tools. We expect to remove this limitation in
+   a future version.
 
 
 Host files and directories available in container via bind mounts
