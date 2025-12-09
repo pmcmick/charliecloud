@@ -1,5 +1,5 @@
 # ch-test-scope: full
-FROM almalinux_8ch
+FROM almalinux_9ch
 
 # A key goal of this Dockerfile is to demonstrate best practices for building
 # OpenMPI and MPICH for use inside a container.
@@ -69,7 +69,7 @@ FROM almalinux_8ch
 #
 # PMI:
 #
-# We build OpenPMIx, PMI2, and FLUX-PMI.
+# We build OpenPMIx and FLUX-PMI.
 
 
 # OS packages needed to build libfabric providers.
@@ -87,7 +87,6 @@ RUN dnf install -y --setopt=install_weak_deps=false \
                 hwloc \
                 hwloc-devel \
                 hwloc-libs \
-                hwloc-plugins \
                 ibacm \
                 libatomic \
                 libevent-devel \
@@ -99,6 +98,8 @@ RUN dnf install -y --setopt=install_weak_deps=false \
                 libssh \
                 rdma-core \
                 make \
+                munge \
+                munge-devel \
                 numactl-devel \
                 wget \
  && dnf install -y --setopt=install_weak_deps=false --skip-broken \
@@ -113,7 +114,7 @@ WORKDIR /usr/local/src
 # PSM3 is our preferred provider for OPA, however, it requires libpsm2, which
 # is x86_64 only. Thus, the 'PSM_CONFIG' variable is used to avoid building PSM3
 # on aarch64 machines.
-ARG LIBFABRIC_VERSION=1.15.1
+ARG LIBFABRIC_VERSION=1.22.0
 RUN git clone --branch v${LIBFABRIC_VERSION} --depth 1 \
               https://github.com/ofiwg/libfabric/ \
  && cd libfabric \
@@ -136,19 +137,15 @@ RUN git clone --branch v${LIBFABRIC_VERSION} --depth 1 \
 
 # PMIX.
 #
-# There isn’t a package available with the PMIX libraries we need, so
-# build them.
-#
-# Note: PMIX_VERSION is a variable used by OpenMPI at configure time; we use
-# PMIX_VER to avoid issues.
-ARG PMIX_VER=3.2.4
-RUN git clone https://github.com/openpmix/openpmix.git \
+ARG PMIX_VER=5.0.9
+RUN git clone --recursive https://github.com/openpmix/openpmix.git \
   && cd openpmix \
   && git checkout v$PMIX_VER \
   && ./autogen.pl \
   && ./configure --prefix=/usr/local \
                  --with-libevent \
                  --with-hwloc \
+                 --with-munge \
  && make -j$(getconf _NPROCESSORS_ONLN) install \
  && rm -Rf ../openpmix*
 
@@ -182,19 +179,3 @@ RUN dnf install -y \
  && rm -Rf ../flux-core \
  && echo '/usr/local/lib/flux' >> /etc/ld.so.conf.d/usrlocal.conf \
  && ldconfig
-
-# PMI2
-#
-# We prefer PMIx, it scales better than PMI2. PMI2 will no longer be supported
-# by OpenMPI starting with version 5.
-#
-ARG SLURM_VERSION=21-08-6-1
-RUN wget https://github.com/SchedMD/slurm/archive/slurm-${SLURM_VERSION}.tar.gz \
- && tar -xf slurm-${SLURM_VERSION}.tar.gz \
- && cd slurm-slurm-${SLURM_VERSION} \
- && ./configure --prefix=/usr/local \
- && cd contribs/pmi2 \
- && make -j$(getconf _NPROCESSORS_ONLN) install \
- && rm -Rf ../../../slurm*
-
-RUN ls -lh /usr/local/lib/flux

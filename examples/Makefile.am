@@ -13,7 +13,7 @@ obspy/hello.py
 
 noexecs = \
 Dockerfile.centos_7ch \
-Dockerfile.almalinux_8ch \
+Dockerfile.almalinux_9ch \
 Dockerfile.debian_12ch \
 Dockerfile.libfabric \
 Dockerfile.mpich \

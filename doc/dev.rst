@@ -1000,7 +1000,7 @@ Dependencies
   * Python 3.6+
   * either:
 
-    * the provided example :code:`centos_7ch` or :code:`almalinux_8ch` images,
+    * the provided example :code:`centos_7ch` or :code:`almalinux_9ch` images,
       or
     * a RHEL/CentOS 7 or newer container image with (note there are different
       python version names for the listed packages in RHEL 8 and derivatives):

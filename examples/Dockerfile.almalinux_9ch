@@ -1,5 +1,5 @@
 # ch-test-scope: standard
-FROM almalinux:8
+FROM almalinux:9
 
 # This image has three purposes: (1) demonstrate we can build a AlmaLinux 8
 # image, (2) provide a build environment for Charliecloud EPEL 8 RPMs, and (3)
@@ -20,13 +20,12 @@ FROM almalinux:8
 #      install current packages [1].
 #
 # [1]: https://almalinux.org/blog/2023-12-20-almalinux-8-key-update/
-RUN rpm --import https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux
+RUN rpm --import https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux-9
 RUN dnf install -y --setopt=install_weak_deps=false \
                 epel-release \
                 'dnf-command(config-manager)'
-RUN dnf config-manager --enable powertools
+RUN dnf config-manager --enable crb
 RUN dnf install -y --setopt=install_weak_deps=false \
-                dnf-plugin-ovl \
                 autoconf \
                 automake \
                 gcc \
@@ -37,6 +36,7 @@ RUN dnf install -y --setopt=install_weak_deps=false \
                 python3 \
                 python3-devel \
                 python3-lark-parser \
+                python3-pip \
                 python3-requests \
                 python3-sphinx \
                 python3-sphinx_rtd_theme \

@@ -561,30 +561,177 @@ sub-shell. For example::
   $ ch-run /var/tmp/hello.sqfs -- sh -c 'ls /usr/bin/oldf*'
   /usr/bin/oldfind
 
+MPI
+===
 
-How do I ...
-============
+Network Devices
+---------------
 
-My app needs to write to :code:`/var/log`, :code:`/run`, etc.
--------------------------------------------------------------
+We recommend building your container MPI with Libfabric for most use cases.
+See :ref:`MPI best practices <best-practices_mpi>`.
 
-Because the image is mounted read-only by default, log files, caches, and
-other stuff cannot be written anywhere in the image. You have three options:
 
-1. Configure the application to use a different directory. :code:`/tmp` is
-   often a good choice, because it’s shared with the host and fast.
+.. _faq_mpi_cray:
 
-2. Use :code:`RUN` commands in your Dockerfile to create symlinks that point
-   somewhere writeable, e.g. :code:`/tmp`, or :code:`/mnt/0` with
-   :code:`ch-run --bind`.
+Cray Slingshot Interconnect
+---------------------------
 
-3. Run the image read-write with :code:`ch-run -w`. Be careful that multiple
-   containers do not try to write to the same files.
+There are two reliable ways to give MPI containers visibility of the Cray
+Slingshot interconnect network device.
 
-OpenMPI Charliecloud jobs don’t work
-------------------------------------
+   1. Your container has access to Cray rpms at build time. You live in
+      spiritual harmony, want for naught, able to freely install
+      :code:`cray-{libfabric,libcxi,mpich,pmi,pals}` inside your container at
+      build time. For the rest of us, we have the following option.
 
-MPI can be finicky. This section documents some of the problems we’ve seen.
+   2. Build a container with OpenMPI or MPICH (recommended), PMIx, Libfabric
+      and add (i.e., inject) Cray Libfabric bits at runtime using explicit
+      CML bind-mounts or a container device integration (CDI) JSON.
+
+The following sub-sections will help you with option 2.
+
+Container requirements
+~~~~~~~~~~~~~~~~~~~~~~
+
+If you use containers that extend our MPI examples, e.g.,
+:code:`examples/Dockerfile.{mpich,openmpi}`, you are all set. Otherwise, build
+your container with the following.
+
+   1. OpenMPI 5.0.8 or MPICH 4.3.2 (recommended)
+   2. libfabric 1.22.0
+   3. PMIx ≥ 5.0.9
+
+Below are snippets from our :code:`examples/Dockerfile.libfabric` and
+:code:`examples/Dockerfile.mpich` respectively that demonstrate our example
+Libfabric, PMIx, and MPICH configuration.
+
+.. literalinclude:: ../examples/Dockerfile.libfabric
+   :language: docker
+   :lines: 117-136
+
+.. literalinclude:: ../examples/Dockerfile.libfabric
+   :language: docker
+   :lines: 140-150
+
+.. literalinclude:: ../examples/Dockerfile.mpich
+   :language: docker
+   :lines: 19-39
+
+.. _faq_mpi_cray_bind-mounts:
+
+Explicit bind-mounting
+~~~~~~~~~~~~~~~~~~~~~~
+
+At runtime, you must bind-mount your host Cray Libfabric library (and any
+unresolved linked dependencies) into your container. For example, on a Cray EX
+system with Slingshot interconnect, you can begin with the following.
+
+.. note::
+  The following assume a Container with Libfabric 1.22.0, MPICH 4.3.2, and PMIx
+  5.0.9 install at :code:`/usr/local`. Adjust paths as needed.
+
+::
+   $ ch-run -W \
+            -b /path/to/cray/libfabric.so.x.x.x:/usr/local/lib/libfabric.so.1 \
+            -b /usr/lib64/libcxi.so.x.x.x \
+            ${HOME}/mpich.sqfs -- bash -c "/sbin/ldconfig && ldd /usr/local/lib/libfabric.so" \
+            | grep 'not found'
+
+* :code:`-W` : Use a writeable overlay filesystem. This is needed to 1) create
+  the bind-mount points and 2) run :code:`ldconfig(8)` without issue.
+
+* :code:`-b /path/to/cray/libfabric.so.x.x.x:/usr/local/lib/libfabric.so.1`
+  bind-mounts the Cray Libfabric shared library into the container at the
+  expected path (overwrite existing). Adjust the path and shared object version
+  to your host Cray Libfabric as needed.
+
+* :code:`bash -c "/sbin/ldconfig && ldd /usr/local/lib/libfabric.so"`
+  runs :code:`ldconfig(8)` to update the container’s shared library cache and
+  then checks for any unresolved dependencies of Libfabric.
+
+Add bind-mount arguments for any other unresolved dependencies reported. You can
+check to ensure your container has visbility of the Cray Libfabric Interconnect
+as follows.
+
+::
+
+  $ ch-run -W \
+           -b /path/to/cray/libfabric.so.x.x.x:/usr/local/lib/libfabric.so.1 \
+           -b /usr/lib64/libcxi.so.x.x.x \
+           -b /path/to/cray/fi_info:/usr/local/bin/fi_info \
+           ${HOME}/mpich.sqfs -- bash -c "/sbin/ldconfig \
+                                           && fi_info -p cxi"
+  provider: cxi
+    fabric: cxi
+  [...]
+
+* Note the addition of :code:`-b /path/to/cray/fi_info:/usr/local/bin/fi_info`,
+  bind-mounting the Cray Libfabric :code:`fi_info` utility into the container at
+  the expected path (overwrite existing). Adjust the path as needed.
+
+Using CDI
+~~~~~~~~~
+
+Rather than explicitly bind-mounting on the command line, you can create a CDI
+JSON file and use :code:`--cdi` at runtime. For example, we can convert the
+above explicit bind-mounts from the above section into a CDI JSON file as
+follows.
+
+.. literalinclude:: cdi-cray-libfabric.json
+   :language: JSON
+
+Run the following to ensure it works.
+
+::
+
+  $ ch-run --cdi=cdi-cray-libfabric.json \
+           ${HOME}/mpich.sqfs -- bash -c "/sbin/ldconfig fi_info -p cxi"
+  provider: cxi
+    fabric: cxi
+  [...]
+
+Cray Libfabric ABI compatibility
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Libfabric versions greater than 1.22.0, e.g., 2.X.X, introduce the symbol
+version :code:`FABRIC_1.8`. If your container is using a Libfabric version above
+1.22.0 and your site's Cray Libfabric is missing :code:`FABRIC_1.8`, you must
+downgrade your container's Libfabric to 1.22.0 (recommend) or older.
+
+You can check both your container's and your site's Cray Libfabric for the
+symbol versions as follows.
+
+::
+
+  $ ch-run ompi.sqfs -- bash -c 'nm -D \
+                                    --defined-only \
+                                    -C /usr/local/lib/libfabric.so \
+                                    | grep -E "FABRIC.*" | sort -u'
+  FABRIC_1.0
+  FABRIC_1.1
+  FABRIC_1.2
+  FABRIC_1.3
+  FABRIC_1.4
+  FABRIC_1.5
+  FABRIC_1.6
+  FABRIC_1.7
+  FABRIC_1.8
+
+  $ nm -D \
+       --defined-only \
+       -C /path/to/cray/libfabric.so | grep -oE 'FABRIC.*' | sort -u
+  FABRIC_1.0
+  FABRIC_1.1
+  FABRIC_1.2
+  FABRIC_1.3
+  FABRIC_1.4
+  FABRIC_1.5
+  FABRIC_1.6
+  FABRIC_1.7
+
+
+OpenMPI & Charliecloud
+----------------------
 
 :code:`mpirun` can’t launch jobs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -723,6 +870,25 @@ it is not the default, and you need to tell Slurm you want it. Try::
   1: init ok wc036.localdomain, 2 ranks, userns 4026554634
   0: send/receive ok
   0: finalize ok
+
+How do I ...
+============
+
+My app needs to write to :code:`/var/log`, :code:`/run`, etc.
+-------------------------------------------------------------
+
+Because the image is mounted read-only by default, log files, caches, and
+other stuff cannot be written anywhere in the image. You have three options:
+
+1. Configure the application to use a different directory. :code:`/tmp` is
+   often a good choice, because it’s shared with the host and fast.
+
+2. Use :code:`RUN` commands in your Dockerfile to create symlinks that point
+   somewhere writeable, e.g. :code:`/tmp`, or :code:`/mnt/0` with
+   :code:`ch-run --bind`.
+
+3. Run the image read-write with :code:`ch-run -w`. Be careful that multiple
+   containers do not try to write to the same files.
 
 How do I run X11 apps?
 ----------------------

@@ -52,10 +52,10 @@ glibc_version_ok () {
     fi
 }
 
-@test 'ch-fromhost (CentOS)' {
+@test 'ch-fromhost' {
     scope standard
-    prerequisites_ok almalinux_8ch
-    img=${ch_imgdir}/almalinux_8ch
+    prerequisites_ok almalinux_9ch
+    img=${ch_imgdir}/almalinux_9ch
 
     # check glibc version compatibility.
     glibc_version_ok "$img"
@@ -162,8 +162,8 @@ glibc_version_ok () {
 
 @test 'ch-fromhost errors' {
     scope standard
-    prerequisites_ok almalinux_8ch
-    img=${ch_imgdir}/almalinux_8ch
+    prerequisites_ok almalinux_9ch
+    img=${ch_imgdir}/almalinux_9ch
 
     # no image
     run ch-fromhost --path sotest/sotest.c

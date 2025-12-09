@@ -455,7 +455,7 @@ don’t need to specify :code:`-t`.
 ::
 
   $ ch-image build \
-       -f /usr/local/share/doc/charliecloud/examples/Dockerfile.almalinux_8ch \
+       -f /usr/local/share/doc/charliecloud/examples/Dockerfile.almalinux_9ch \
        /usr/local/share/doc/charliecloud/examples
   $ ch-image build \
        -f /usr/local/share/doc/charliecloud/examples/Dockerfile.openmpi \
@@ -517,7 +517,7 @@ Now build. The default Dockerfile is :code:`./Dockerfile`, so we can omit
    $ ch-image build -t mpihello
    $ ch-image list
    almalinux:8
-   almalinux_8ch
+   almalinux_9ch
    mpihello
    openmpi
 

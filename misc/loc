@@ -77,7 +77,7 @@ Dockerfile
     filename Dockerfile
     filename Dockerfile.argenv
     filename Dockerfile.centos_7ch
-    filename Dockerfile.almalinux_8ch
+    filename Dockerfile.almalinux_9ch
     filename Dockerfile.debian_12ch
     filename Dockerfile.file-quirks
     filename Dockerfile.libfabric
@@ -282,6 +282,7 @@ find . -type f -a \( \
       -o -path './doc/releases/*.md' \
       -o -path ./NOTICE \
       -o -path ./README.rst \
+      -o -path ./doc/cdi-cray-libfabric.json \
       -o -path ./doc/cdi-nvidia.json \
       -o -path ./doc/conf.py \
       -o -path ./doc/make-deps-overview \

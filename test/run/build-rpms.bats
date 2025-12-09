@@ -89,8 +89,8 @@ setup () {
 
 @test 'build/install el8 RPMS' {
     scope standard
-    prerequisites_ok almalinux_8ch
-    img=${ch_imgdir}/almalinux_8ch
+    prerequisites_ok almalinux_9ch
+    img=${ch_imgdir}/almalinux_9ch
     image_ok "$img"
     rm -Rf --one-file-system "${BATS_TMPDIR}/rpmbuild"
 
@@ -101,8 +101,8 @@ setup () {
 
 @test 'check el8 RPM files' {
     scope standard
-    prerequisites_ok almalinux_8ch
-    img=${ch_imgdir}/almalinux_8ch
+    prerequisites_ok almalinux_9ch
+    img=${ch_imgdir}/almalinux_9ch
     # Do installed RPMs look sane?
     run ch-run "$img" -- rpm -qa "charliecloud*"
     echo "$output"
@@ -134,8 +134,8 @@ setup () {
 
 @test 'remove el8 RPMs' {
     scope standard
-    prerequisites_ok almalinux_8ch
-    img=${ch_imgdir}/almalinux_8ch
+    prerequisites_ok almalinux_9ch
+    img=${ch_imgdir}/almalinux_9ch
     # Uninstall to avoid interfering with the rest of the test suite.
     run ch-run -w "$img" -- rpm -v --erase charliecloud-debuginfo \
                                            charliecloud-doc \

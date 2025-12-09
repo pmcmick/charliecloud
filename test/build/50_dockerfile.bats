@@ -416,7 +416,7 @@ EOF
 EOF
 )
     run build_ --no-cache -t tmpimg -f - . <<'EOF'
-FROM almalinux_8ch
+FROM almalinux_9ch
 
 # FIXME: make this more comprehensive, e.g. space-separate vs.
 # equals-separated for everything.
@@ -492,7 +492,7 @@ EOF
 EOF
 )
     run build_ --no-cache -t tmpimg -f - . <<'EOF'
-FROM almalinux_8ch
+FROM almalinux_9ch
 
 # Value has internal space.
 LABEL chsl_0a value 0a
@@ -568,7 +568,7 @@ EOF
 
    # test that it works with python3
    run build_ -t tmpimg -f - . <<'EOF'
-FROM almalinux_8ch
+FROM almalinux_9ch
 SHELL ["/usr/bin/python3", "-c"]
 RUN print ("hello")
 EOF

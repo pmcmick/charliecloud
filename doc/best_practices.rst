@@ -187,9 +187,9 @@ Third-party software compiled from source
 
 Under this method, one uses :code:`RUN` commands to fetch the desired software
 using :code:`curl` or :code:`wget`, compile it, and install. Our example
-(:code:`examples/Dockerfile.almalinux_8ch`) does this with ImageMagick:
+(:code:`examples/Dockerfile.almalinux_9ch`) does this with ImageMagick:
 
-.. literalinclude:: ../examples/Dockerfile.almalinux_8ch
+.. literalinclude:: ../examples/Dockerfile.almalinux_9ch
    :language: docker
    :lines: 2-
 
@@ -306,6 +306,7 @@ A common use case is to leave a container shell open in one terminal for
 building, and then run using a separate container invoked from a different
 terminal.
 
+.. _best-practices_mpi:
 
 MPI
 ===
@@ -396,7 +397,7 @@ From our libfabric example (:code:`examples/Dockerfile.libfabric`):
 
 .. literalinclude:: ../examples/Dockerfile.libfabric
    :language: docker
-   :lines: 116-135
+   :lines: 117-136
 
 The above compiles libfabric with several “built-in” providers, i.e.
 :code:`psm3` (on x86-64), :code:`rxm`, :code:`shm`, :code:`tcp`, and
@@ -421,8 +422,8 @@ brittle but usually effective way to give containers access to the Cray
 libfabric Slingshot provider :code:`cxi`.
 
 In Charliecloud, both of these injection operations are currently done with
-:code:`ch-fromhost`, though see `issue #1861
-<https://github.com/hpc/charliecloud/issues/1861>`_.
+CDI, see :ref:`FAQ: MPI with Cray Slingshot<faq_mpi_cray>` for an example.
+
 
 Choose a compatible PMI
 -----------------------
@@ -446,7 +447,7 @@ Choose an MPI compatible with your libfabric and PMI
 ----------------------------------------------------
 
 There are various MPI implementations, e.g., OpenMPI, MPICH, MVAPICH2,
-Intel-MPI, etc., to consider. We generally recommend OpenMPI; however, your
+Intel-MPI, etc., to consider. We generally recommend OpenMPI and MPICH; however, your
 MPI implementation of choice will ultimately be that which best supports the
 libfabric and PMI most compatible with your hardware and workload manager.
 

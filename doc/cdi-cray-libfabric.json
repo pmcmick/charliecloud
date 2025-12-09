@@ -1,0 +1,23 @@
+{
+  "cdiVersion": "0.5.0",
+  "kind": "ch/example",
+  "containerEdits": {
+      "env": [
+         "FI_PROVIDER=cxi"
+      ],
+      "mounts": [
+         {  "hostPath":      "/path/to/cray/libfabric.so.x.x.x",
+            "containerPath": "/usr/local/lib/libfabric.so.1",
+            "options": ["bind"] },
+         {  "hostPath":      "/path/to/cray/fi_info",
+            "containerPath": "/usr/local/bin/fi_info",
+            "options": ["bind"] },
+         {  "hostPath":      "/usr/lib64/libcxi.so.x.x.x",
+            "containerPath": "/usr/lib64/libcxi.so.x.x.x",
+            "options": ["bind"] },
+         {  "hostPath":      "/usr/lib64/missing-dep.so.x.x.x",
+            "containerPath": "/usr/lib64/missing-dep.so.x.x.x",
+            "options": ["bind"] }
+      ]
+   }
+}
