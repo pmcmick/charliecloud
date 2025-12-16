@@ -146,8 +146,24 @@ void sq_fork(struct container *c)
    command. Warning: This sets up but does not restore signal handlers. */
 int sq_loop(void)
 {
+   sigset_t mask;
    struct sigaction fin, ign;
    int looped, exit_code, child_status;
+
+   // Unblock signals we wish to handle because we can't predict or assume mask
+   // contents inherited from SLURM [0]. Use pthread_sigmask(3) instead of
+   // sigprocmask(2) because it handles both single and multi-thread calling
+   // process signal masks.
+   //
+   // [0]: https://www.gnu.org/software/libc/manual/html_node/Process-Signal-Mask.html
+   Z__ (sigemptyset(&mask));
+   Z__ (sigaddset(&mask, SIGCHLD));  // user command exits
+   Z__ (sigaddset(&mask, SIGHUP));   // terminal/session terminated
+   Z__ (sigaddset(&mask, SIGINT));   // Control-C
+   Z__ (sigaddset(&mask, SIGPIPE));  // broken pipe; we don't use pipes
+   Z__ (sigaddset(&mask, SIGTERM));  // somebody asked us to exit
+   Z__ (pthread_sigmask(SIG_UNBLOCK, &mask, NULL));
+
    // Set up signal handlers. Avoid fuse_set_signal_handlers() because we need
    // to catch a different set of signals, letting some be handled by the user
    // command [1]. Use sigaction(2) instead of signal(2) because the latter's
@@ -161,11 +177,11 @@ int sq_loop(void)
    Z__ (sigemptyset(&fin.sa_mask));  // block no other signals during handling
    fin.sa_flags = SA_NOCLDSTOP;     // only SIGCHLD on child exit
    ign.sa_handler = SIG_IGN;
-   Z__ (sigaction(SIGCHLD, &fin, NULL));  // user command exits
-   Z__ (sigaction(SIGHUP,  &ign, NULL));  // terminal/session terminated
-   Z__ (sigaction(SIGINT,  &ign, NULL));  // Control-C
-   Z__ (sigaction(SIGPIPE, &ign, NULL));  // broken pipe; we don't use pipes
-   Z__ (sigaction(SIGTERM, &fin, NULL));  // somebody asked us to exit
+   Z__ (sigaction(SIGCHLD, &fin, NULL));
+   Z__ (sigaction(SIGHUP,  &ign, NULL));
+   Z__ (sigaction(SIGINT,  &ign, NULL));
+   Z__ (sigaction(SIGPIPE, &ign, NULL));
+   Z__ (sigaction(SIGTERM, &fin, NULL));
 
    // Run the FUSE loop, which services FUSE requests until sq_done_request()
    // is invoked by a signal and tells it to stop, or someone unmounts the
