@@ -5,7 +5,7 @@ Overview
    :align: right
    :alt: R&D 100 2018 winner logo
    :width: 128px
-   :target: https://www.lanl.gov/discover/news-release-archive/2018/November/1119-rd-100-awards.php
+   :target: http://web.archive.org/web/20190110193020/https://www.lanl.gov/discover/news-release-archive/2018/November/1119-rd-100-awards.php
 
 .. include:: ../README.rst
 
