@@ -218,9 +218,17 @@ void hook_seccomp(struct container *c, void *d)
    // mknod(2) handling. This just loads the file mode and jumps to the right
    // place in the mknodat(2) handling.
    T__ (ii == idx_mknod);
+
+   // Data will be in upper 32-bits for big endian machines and in
+   // lower 32-bits for little endian machines
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+   int low_word_offset = 4;
+#else
+   int low_word_offset = 0;
+#endif
    // load mode argument into accumulator
    iw(&p, ii++, BPF_LD|BPF_W|BPF_ABS,
-                offsetof(struct seccomp_data, args[1]), 0, 0);
+                offsetof(struct seccomp_data, args[1]) + low_word_offset, 0, 0);
    // jump to mode test
    iw(&p, ii++, BPF_JMP|BPF_JA, 1, 0, 0);
 
@@ -228,7 +236,7 @@ void hook_seccomp(struct container *c, void *d)
    T__ (ii == idx_mknodat);
    // load mode argument into accumulator
    iw(&p, ii++, BPF_LD|BPF_W|BPF_ABS,
-                offsetof(struct seccomp_data, args[2]), 0, 0);
+                offsetof(struct seccomp_data, args[2]) + low_word_offset, 0, 0);
    // jump to fake return if trying to create a device.
    // WARNING: If you are here to add stateful emulation for mknodat(2), make
    // sure that file descriptor FD_TEST_NOOP remains a successful no-op, to
