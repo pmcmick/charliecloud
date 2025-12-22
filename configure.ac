@@ -269,7 +269,7 @@ AC_ARG_WITH([gc-include],
   AS_HELP_STRING([--with-gc-include=DIR],
                  [directory containing gc.h]))
 AS_IF([test -n "$with_gc_include"],
-      [inc_libgc=$with_gc_include
+      [inc_gc=$with_gc_include
        CH_REQUIRE_DIR([$inc_gc], [--with-gc-include])])
 
 AC_ARG_WITH([gc-lib],

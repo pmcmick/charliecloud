@@ -64,7 +64,9 @@ fi
 # umask
 umask
 test "$(umask)" = 0022
-if command -v sudo > /dev/null; then  # not all images have sudo
+# Is sudo(8) present and we’re running somewhere we want to use it?
+if    [ "$CI_SERVER_HOST" = gitlab.com ] \
+   && command -v sudo > /dev/null; then
     sudo /bin/sh -c umask
     test "$(sudo /bin/sh -c umask)" = 0077
 fi
