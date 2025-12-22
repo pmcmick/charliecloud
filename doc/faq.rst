@@ -677,8 +677,13 @@ JSON file and use :code:`--cdi` at runtime. For example, we can convert the
 above explicit bind-mounts from the above section into a CDI JSON file as
 follows.
 
+.. note::
+  The hook :code:`nvidia-ctk hook`, :code:`update-ldcache`, is currently
+  necessary to run ldconfig to create the cray libfabric shared object symlinks.
+
 .. literalinclude:: cdi-cray-libfabric.json
    :language: JSON
+
 
 Run the following to ensure it works.
 

@@ -18,6 +18,15 @@
          {  "hostPath":      "/usr/lib64/missing-dep.so.x.x.x",
             "containerPath": "/usr/lib64/missing-dep.so.x.x.x",
             "options": ["bind"] }
+      ],
+      "hooks": [
+          { "hookName": "createContainer",
+            "path": "/usr/bin/nvidia-ctk",
+            "args": [
+                "nvidia-ctk",
+                "hook", "update-ldcache",
+                "--folder", "/usr/lib64",
+                "--folder", "/usr/local/lib" ] }
       ]
    }
 }
