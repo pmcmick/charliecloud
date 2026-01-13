@@ -689,7 +689,7 @@ void cdiPC_mount(cJSON *tree, struct cdi_spec *spec)
       bind_p = false;
       cJSON_ArrayForEach(j, opts) {
          T__ (cJSON_IsString(j));
-         if (streq(j->valuestring, "bind")) {
+         if (streq(j->valuestring, "bind") || streq(j->valuestring, "rbind")) {
             bind_p = true;
             break;
          }

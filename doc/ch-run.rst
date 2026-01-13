@@ -858,11 +858,13 @@ implications for users.
 #. Charliecloud is fully unprivileged; therefore, only a subset of mount
    options are available. For this reason:
 
-   * Elements of :code:`mounts` that do not include :code:`bind` in
-     :code:`options` are skipped.
+   * Elements of :code:`mounts` that do not include :code:`bind`, or
+     :code:`rbind`, in :code:`options` are skipped.
 
-   (We also haven’t yet seen any mounts in a resource file without
-   :code:`bind`.)
+   (:code:`rbind` is treated as a synonym for :code:`bind`; we use
+   :code:`MS_BIND | MS_REC` for both)
+   (we haven’t yet seen any mounts in a resource file without :code:`bind`
+   or :code:`rbind`)
 
 #. We chose to interpret CDI resource files as *fully* prescriptive, rather
    than mostly prescriptive plus hook programs. For this reason:
