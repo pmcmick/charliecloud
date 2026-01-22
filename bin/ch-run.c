@@ -128,6 +128,9 @@ const struct argp_option options[] = {
                            "specify when to use colored logging" },
    { "env-no-expand", -10, 0,      0, "don't expand $ in --set-env input"},
    { "feature",       -11, "FEAT", 0, "exit successfully if FEAT is enabled" },
+#ifdef HAVE_SQUASHFUSE
+   { "fuse-single",   -22, 0,      0, "use single-threaded FUSE" },
+#endif
    { "gid",           'g', "GID",  0, "run as GID within container" },
    { "home",          -12, 0,      0, "mount host $HOME at guest /home/$USER" },
    { "join",          'j', 0,      0, "use same container as peer ch-run" },
@@ -206,6 +209,7 @@ int main(int argc, char *argv[])
          .container_uid = geteuid(),
          .env_expand = true,
          .environ = list_copy(environ, sizeof(environ[0])),
+         .fuse_threaded = true,
          .hooks_all = list_new(0, sizeof(struct hook)),
          .hooks_guest = list_new(0, sizeof(struct hook)),
          .hooks_host = list_new(0, sizeof(struct hook)),
@@ -711,6 +715,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
       break;
    case -21: // --abort-fatal
       abort_fatal = true;  // in misc.c
+      break;
+   case -22: // --fuse-single
+      args->c.fuse_threaded = false;
       break;
    case 'b': {  // --bind
         char *src, *dst;

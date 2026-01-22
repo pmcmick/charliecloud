@@ -89,7 +89,7 @@ volatile bool loop_terminating = false;
 /** Function prototypes (private) **/
 
 void sq_done_request(int signum);
-int sq_loop();
+int sq_loop(bool threaded_p);
 void sq_mount(const char *img_path, char *mountpt);
 
 
@@ -139,12 +139,12 @@ void sq_fork(struct container *c)
    // the parent gets SIGCHLD.
    pid_child = fork_ch();
    if (pid_child > 0)  // parent (child does nothing here)
-      exit(sq_loop());
+      exit(sq_loop(c->fuse_threaded));
 }
 
 /* Run the squash loop to completion and return the exit code of the user
    command. Warning: This sets up but does not restore signal handlers. */
-int sq_loop(void)
+int sq_loop(bool threaded_p)
 {
    sigset_t mask;
    struct sigaction fin, ign;
@@ -188,9 +188,17 @@ int sq_loop(void)
    // filesystem externally with e.g. fusermount(1). Because we don't use
    // fuse_set_signal_handlers(), the return value doesn't contain the signal
    // number that ended the loop, contrary to the documentation.
-   //
-   // FIXME: this is single-threaded; see issue #1157.
-   looped = fuse_session_loop(sq.chan->session);
+   if (!threaded_p) {
+      looped = fuse_session_loop(sq.chan->session);
+   } else {
+      /* In API version 3.12 this struct changed to opaque with accessor
+         functions. However, we are using 3.2 (see above) and the accessors
+         are not available even if the underlying library is ≥3.12. */
+      struct fuse_loop_config conf = { 0 };
+      conf.clone_fd = true;        // “may increase performance”
+      conf.max_idle_threads = 12;  // must initialize and rounder than 10
+      looped = fuse_session_loop_mt(sq.chan->session, &conf);
+   }
    if (looped < 0) {
       errno = -looped;  // restore encoded errno so our logging finds it
       Tfe (0, "FUSE session failed");

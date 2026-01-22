@@ -125,6 +125,11 @@ Options:
          (:code:`--write-fake`)
        * :code:`tmpfs-xattrs`: :code:`user` xattrs on tmpfs
 
+  :code:`--fuse-single`
+    Use single-threaded FUSE, rather than the default multi-threaded. If the
+    image is not a filesystem archive (e.g., SquashFS), this option is
+    accepted but has no effect.
+
   :code:`-g`, :code:`--gid=GID`
     Run as group :code:`GID` within container.
 
@@ -589,8 +594,9 @@ can be accomplished by:
 The second is a SquashFS image archive mounted internally by :code:`ch-run`,
 available if it’s linked with the optional :code:`libsquashfuse_ll` shared
 library. :code:`ch-run` mounts the image filesystem, services all FUSE
-requests, and unmounts it, all within :code:`ch-run`. See :code:`--mount`
-above to set the mount point location.
+requests, and unmounts it, all within :code:`ch-run`. By default, we use a
+multi-threaded FUSE; for single-threaded say :code:`--fuse-single`. See
+:code:`--mount` above to set the mount point location.
 
 Like other FUSE implementations, Charliecloud calls the :code:`fusermount3(1)`
 utility to mount the SquashFS filesystem. However, **this executable does not
