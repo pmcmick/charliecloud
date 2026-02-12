@@ -1,3 +1,10 @@
+### Pipeline configuration ##################################################
+
+stages:
+  - pre
+  - test
+  - post
+
 variables:
   # https://docs.gitlab.com/runner/configuration/feature-flags.html
   FF_DISABLE_UMASK_FOR_DOCKER_EXECUTOR: true      # fix permissions
@@ -26,8 +33,83 @@ workflow:
       when: never
     - when: always
 
-include:
-  local: test/gitlab.com/base.yml
+
+### Base jobs & YAML anchors #################################################
+
+# All jobs should extend this, which defines some defaults that cannot be
+# specified in “default”.
+.base:
+  # Use an image tagged with the branch name because “:latest” is not
+  # well-defined if multiple branches are open (see issue #1981).
+  image: $CI_REGISTRY_IMAGE/ci_$ci_distro:$CI_COMMIT_REF_NAME
+  tags: [saas-linux-medium-$ci_arch]
+  # DNS hiccups seem fairly common; this retries the job if that (or some
+  # other failure that’s not our fault) happens.
+  retry:
+    max: 2
+    when: runner_system_failure
+  artifacts:
+    when: always
+    name: ${CI_JOB_NAME}-${ci_arch}_${CI_COMMIT_SHORT_SHA}
+    expire_in: 1 week
+    untracked: true
+  before_script:
+    # “variables” keyword does not seem to expand $PATH correctly, the main
+    # symptom being that docker(1) can’t be found in ci-images.
+    - export PATH=$PATH:$CI_PROJECT_DIR/test/gitlab.com
+    - |
+      if [[ $ci_prefix ]]; then
+          export PATH=$(cd $ci_prefix && pwd)/bin:$PATH
+      else
+          export PATH=$PWD/bin:$PATH
+      fi
+    # Mount a generous tmpfs to put our image builder 💩 in.
+    #- if [[ $(id -u) -ne 0 ]]; alias mount='sudo mount'; fi
+    #- mount -t tmpfs -o size=50% weirdal /var/tmp
+    # Print various useful information about the job.
+    - info.sh
+
+# Each job should also either extend one of these or define “rules” manually.
+# The initial motivation here was to do an abbreviated CI for merge trains,
+# which will in most cases have just completed an MR CI. In that case, we
+# mostly want to check for merge problems, and another long CI would be
+# redundant.
+.rules-quick:
+  rules:
+    - if: $CH_PIPELINE_MODE == "ci"
+      when: on_success
+.rules-standard:
+  rules:
+    - if: (   $CH_PIPELINE_MODE == "ci"
+           && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train")
+      when: on_success
+.rules-premium:
+  # Use this rule if the job requires some “Premium” level or above feature,
+  # e.g. GPU runners [1], so CI works in “Free” tier forks. We couldn’t find a
+  # way to test subscription tier directly, so just test if it’s in the
+  # original group. See: #2052.
+  #
+  # [1]: https://docs.gitlab.com/ci/runners/hosted_runners/gpu_enabled/
+  rules:
+    - if: (   $CH_PIPELINE_MODE == "ci"
+           && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
+           && $CI_PROJECT_ROOT_NAMESPACE == "charliecloud")
+      when: on_success
+
+# Most of the matrixed needs use the same dependencies. Note:
+#
+#   1. This is *not* useful for job:parallel.
+#
+#   2. Anything mentioned here needs to be in parallel:matrix even if there’s
+#      only one (i.e., not variables).
+.needs-matrix: &needs-matrix
+  parallel:
+    matrix:
+      - ci_arch: ['$[[ matrix.ci_arch ]]']
+        ci_gc: ['$[[ matrix.ci_gc ]]']
+        ci_distro: ['$[[ matrix.ci_distro ]]']
+
+### Jobs that don’t actually test Charliecloud ##############################
 
 ci-images:
   # Build the images used for the rest of the pipeline, if needed [1]. Notes:
@@ -45,6 +127,7 @@ ci-images:
   #
   # [1]: https://docs.gitlab.com/ee/ci/docker/using_docker_build.html
   extends: .base
+  stage: pre
   image: docker:27-cli       # client tools only?
   rules:
     - when: on_success
@@ -64,8 +147,8 @@ ci-images:
 
 review-nag:
   extends: .base
+  stage: test
   tags: [saas-linux-small-amd64]
-  needs: [ci-images]
   variables:
     ci_distro: debian
   rules:
@@ -83,41 +166,12 @@ review-nag:
 # requires completely de-configuring, which is a hassle and easily forgotten.
 loc:
   extends: [.base, .rules-standard]
+  stage: test
   tags: [saas-linux-small-amd64]
-  needs: [ci-images]
   variables:
     ci_distro: debian
   script:
     - misc/loc
-
-# The rest of CI happens in a child pipeline. Because GitLab CI (1) cannot
-# specify “needs” on specific jobs within a matrix, and (2) jobs get artifacts
-# from *all* jobs in an upstream matrix, we do the matrix expansion
-# manually [1]. My hope is that in the future, GitLab will grow the necessary features and we can delete this.
-#
-# [1]: https://gitlab.com/gitlab-org/gitlab/-/issues/423553
-child-expand:
-  extends: [.base, .rules-quick]
-  tags: [saas-linux-small-amd64]
-  needs: [ci-images]
-  variables:
-    ci_distro: debian
-  artifacts:
-    paths: ["test/gitlab.com/matrix.yml"]
-  script: |
-    cd test/gitlab.com
-    ./expand-matrices < matrix.yml.in > matrix.yml
-child-run:
-  extends: [.rules-quick]
-  needs: [child-expand]
-  trigger:
-    include:
-      - artifact: test/gitlab.com/matrix.yml
-        job: child-expand
-    strategy: depend  # why not mirror? I’m confused
-    forward:
-      pipeline_variables: true
-      yaml_variables: true
 
 website:
   # Re-deploy the website by triggering a pipeline in the website project,
@@ -125,7 +179,7 @@ website:
   # (a) manually triggered pipelines, (b) pushes to main, and (c) MR pushes if
   # the MR is labelled “ci-downstream”. Triggering the downstream pipelines
   # when they shouldn’t be should have no effect other than wasting resources.
-  needs: [child-run]
+  stage: post
   rules:
     - if:    $CH_PIPELINE_MODE == "ci"
           && (   $CI_PIPELINE_SOURCE == "web"
@@ -134,3 +188,193 @@ website:
       when: always
   trigger:
     project: charliecloud/website
+    strategy: mirror
+
+
+### Jobs that test Charliecloud #############################################
+
+# Build and install Charliecloud.
+build:
+  stage: test
+  extends: [.base, .rules-quick]
+  needs:
+    - job: ci-images
+      parallel:
+        matrix:
+          - ci_arch: ['$[[ matrix.ci_arch ]]']
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes, gc-no]
+        ci_distro: [almalinux, alpine, debian]
+  script:
+    - mkdir _ci
+    - install.bash . _ci/from-git
+    - mkdir _ci/src-tar
+    - tar -C _ci/src-tar --strip=1 -xf charliecloud-*.tar.gz
+    - install.bash _ci/src-tar _ci/from-tar
+
+# Quick test to catch obvious failures quickly.
+quick:
+  stage: test
+  extends: [.base, .rules-quick]
+  needs:
+    - job: build
+      <<: *needs-matrix
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes, gc-no]
+        ci_distro: [almalinux, alpine, debian]
+  script:
+    - ch-test --scope quick all
+    - cache.bash save --no-pack
+
+# ch-image without cache as well as other builders are not tested as broadly.
+all-lite:
+  extends: [.base, .rules-standard]
+  needs:
+    - job: quick
+      <<: *needs-matrix
+  variables:
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: disabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_distro: [almalinux, alpine, debian]
+        ci_gc: [gc-yes]
+        CH_TEST_BUILDER: [ch-image]
+  script:
+    - ch-test all
+
+# Heat up the build cache for the cacheful ch-image modes.
+ch-image-cache-heat:
+  extends: [.base, .rules-standard]
+  needs:
+    - job: quick
+      <<: *needs-matrix
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_TEST_PACK_FMT: squash-mount
+    CH_IMAGE_CACHE: enabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes, gc-no]
+        ci_distro: [almalinux, alpine, debian]
+  script:
+    - cache.bash restore quick
+    - ch-test build-images
+    - cache.bash save --no-pack
+
+# Try to get thorough coverage with cacheful ch-image.
+all-ch-image:
+  extends: [.base, .rules-standard]
+  needs:
+    - job: ch-image-cache-heat
+      <<: *needs-matrix
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_IMAGE_CACHE: enabled
+    ci_sudo: sudo-yes
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes]
+        ci_distro: [almalinux, alpine, debian]
+        ci_prefix:
+          - .
+          - _ci/from-git
+          - _ci/src-tar
+          - _ci/from-tar
+        CH_TEST_PACK_FMT: [squash-mount]
+      - ci_arch: [amd64]
+        ci_gc: [gc-no]
+        ci_distro: [almalinux, alpine, debian]
+        ci_prefix: [.]
+        CH_TEST_PACK_FMT: [squash-mount]
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes]
+        ci_distro: [debian]
+        ci_prefix: [.]
+        CH_TEST_PACK_FMT: [squash-unpack, tar-unpack]
+  script:
+    - cache.bash restore ch-image-cache-heat
+    # validate config
+    - ch-test --is-pedantic all
+    - if [[ $ci_sudo = sudo-yes ]]; then ch-test --is-sudo all; fi
+    # run test suite
+    - ch-test all
+    - |
+      [[ $(cat "/tmp/ch-test.tmp.$(id -un)/rootemu") = no ]]
+    # done
+    - |
+      if [[    $CH_TEST_PACK_FMT = squash-mount \
+            && $ci_prefix = . ]]; then
+          cache.bash save
+      fi
+
+# nVidia GPU tests.
+# Note: no ARM nVidia runners as of 2025-05-30.
+gpu-nvidia:
+  extends: [.base, .rules-premium]
+  needs:
+    - job: all-ch-image
+      parallel:
+        matrix:
+          - ci_arch: ['$[[ matrix.ci_arch ]]']
+            ci_gc: ['$[[ matrix.ci_gc ]]']
+            ci_distro: ['$[[ matrix.ci_distro ]]']
+            ci_prefix: ['$[[ matrix.ci_prefix ]]']
+            CH_TEST_PACK_FMT: ['$[[ matrix.CH_TEST_PACK_FMT ]]']
+  image: $CI_REGISTRY_IMAGE/ci_nvidia:$CI_COMMIT_REF_NAME
+  tags: [saas-linux-medium-amd64-gpu-standard]
+  variables:
+    CH_TEST_BUILDER: ch-image
+    CH_IMAGE_CACHE: enabled
+  parallel:
+    matrix:
+      - ci_arch: [amd64]
+        ci_gc: [gc-yes]
+        ci_distro: [debian]
+        ci_prefix: "."
+        CH_TEST_PACK_FMT: squash-mount
+  script:
+    - cache.bash restore all-ch-image
+    - ls -lhR /usr/local/nvidia
+    - cat /proc/driver/nvidia/version
+    - sudo ldconfig
+    - nvidia-smi
+    - nvidia-ctk --version
+    - ls -lh /var/tmp
+    - ls -lh /var/tmp/pck
+    - ch-image build -f examples/Dockerfile.nvidia examples
+    - ch-convert nvidia $CH_TEST_TARDIR/nvidia.sqfs
+    - mkdir $CH_TEST_IMGDIR
+    - ln -s $CH_TEST_TARDIR/debian_12ch.sqfs $CH_TEST_IMGDIR/debian_12ch
+    - ln -s $CH_TEST_TARDIR/nvidia.sqfs $CH_TEST_IMGDIR/nvidia
+    - ch-test --scope full -f test/run/cdi.bats
+
+# rootemu tests are rather lengthy by themselves
+# FIXME: just skip for now
+#rootemu:
+#  extends: .test
+#  needs: [cacheful]
+#  variables:
+#    ci_sudo: sudo-yes
+#    CH_TEST_BUILDER: ch-image
+#    CH_TEST_PACK_FMT: squash-mount
+#    CH_IMAGE_CACHE: enabled
+#  parallel:
+#    matrix:
+#      - ci_arch: [amd64]
+#  script:
+#    - cache.bash restore cacheful
+#    - ch-test rootemu
+#    - |
+#      [[ $(cat "/tmp/ch-test.tmp.$(id -un)/rootemu") = yes ]]

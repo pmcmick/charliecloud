@@ -44,5 +44,12 @@ RUN KRV=$(  wget -qO- $NV_REPO \
  && echo "keyring version: $KRV" \
  && wget -nv $NV_REPO/cuda-keyring_${KRV}_all.deb \
  && sudo dpkg -i cuda-keyring_${KRV}_all.deb
+# The ubuntu2204 repository has a bad key (uses obsolete SHA1) which nVidia
+# won’t update. The debian13 repo has a good key but not the
+# “nvidia-container-toolkit” package which is kind of important. 🙄 Therefore
+# turn off signature verification.
+RUN sudo sed -Ei 's/\[signed-by=.+\]/[allow-insecure=yes]/' \
+                 /etc/apt/sources.list.d/cuda-ubuntu2204-x86_64.list \
+ && cat /etc/apt/sources.list.d/cuda-ubuntu2204-x86_64.list
 RUN sudo apt-get update
-RUN sudo apt-get install -y nvidia-container-toolkit
+RUN sudo apt-get install -y --allow-unauthenticated nvidia-container-toolkit

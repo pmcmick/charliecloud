@@ -132,6 +132,11 @@ struct cdi_hook_parse cdi_hooks[] = {
    // “CUDA Forward Compatibility”. See man page.
    { 2, { "nvidia-cdi-hook",    "enable-cuda-compat" }, NULL },
    { 3, { "nvidia-ctk", "hook", "enable-cuda-compat" }, NULL },
+   // Apparently nVidia drivers when loaded sometimes *create device nodes* in
+   // /dev and thus there is a CDI hook to disable that. See:
+   // https://github.com/NVIDIA/nvidia-container-toolkit/pull/927
+   { 2, { "nvidia-cdi-hook",    "disable-device-node-modification" }, NULL },
+   { 3, { "nvidia-ctk", "hook", "disable-device-node-modification" }, NULL },
    { }
 };
 
