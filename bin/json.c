@@ -589,7 +589,7 @@ char *cdi_resid_canonicalize(const char *id)
     resource kind. */
 bool cdi_resid_path_p(const char *id)
 {
-   char *ext;
+   const char *ext;
 
    T__ (id != NULL && id[0] != '\0');
    ext = strrchr(id, '.');
