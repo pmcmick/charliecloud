@@ -872,6 +872,10 @@ implications for users.
    (we haven’t yet seen any mounts in a resource file without :code:`bind`
    or :code:`rbind`)
 
+#. The container's ld cache is automatically updated for mounts targeting
+   files that appear to be shared object libraries; thus, hooks to run
+   :code:`ldconfig` are unnecessary and ignored.
+
 #. We chose to interpret CDI resource files as *fully* prescriptive, rather
    than mostly prescriptive plus hook programs. For this reason:
 

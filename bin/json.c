@@ -67,7 +67,6 @@ void cdi_append(struct cdi_spec **specs, struct cdi_spec *spec);
 void cdi_hook_binds_install(struct container *c);
 void cdi_hook_ldconfig_install(struct container *c);
 char *cdi_hook_to_string(const char *hook_name, char **args);
-void cdi_ldconfig_parse(struct cdi_spec *spec, char **args);
 void cdi_log(struct cdi_spec *spec);
 struct cdi_spec *cdi_read(const char *path);
 struct cdi_spec *cdi_read_maybe(struct cdi_spec *specs, const char *path);
@@ -118,8 +117,10 @@ struct json_dispatch cdiPD_root[] = {
 
 /* CDI hook dispatch table. */
 struct cdi_hook_parse cdi_hooks[] = {
-   { 2, { "nvidia-cdi-hook",    "update-ldcache" },  (CHP)cdi_ldconfig_parse },
-   { 3, { "nvidia-ctk", "hook", "update-ldcache" },  (CHP)cdi_ldconfig_parse },
+   // The guest ld cache is automatically updated with the parent directory of
+   // bind destinations for shared object libraries.
+   { 2, { "nvidia-cdi-hook",    "update-ldcache" },  NULL },
+   { 3, { "nvidia-ctk", "hook", "update-ldcache" },  NULL },
    // chmod(1) not needed in unprivileged containers; also this is an obsolete
    // workaround for a runc(1) bug [1].
    // [1]: https://gitlab.com/charliecloud/charliecloud/-/merge_requests/1902#note_2337159332
@@ -310,35 +311,6 @@ void cdi_hooks_install(struct container *c)
 {
    cdi_hook_binds_install(c);
    cdi_hook_ldconfig_install(c);
-}
-
-/** Append @c ldconfig(8) directories in @p args to CDI spec @p spec.
-
-    @param spec CDI spec to modify.
-
-    @param args Command line arguments in <tt>nvidia-ctk-hook
-                update-ldcache</tt> syntax.
-
-    For example:
-
-    @code{.sh}
-    nvidia-ctk-hook update-ldcache --folder /foo --folder /bar
-    @endcode
-
-    would result in the directories @c /foo and @c bar being added to the spec
-    structure.
-
-    Can be called multiple times, though I don’t think that is tested. */
-void cdi_ldconfig_parse(struct cdi_spec *spec, char **args)
-{
-   for (int i = 0; args[i] != NULL; i++)
-      if (streq(args[i], "--folder")) {
-         i++;
-         Tf_ ((args[i] != NULL && args[i][0] != '\0'),
-              "CDI: nvidia-ctk-hook: --folder: missing argument");
-         list_append((void **)&spec->ldconfigs, &args[i], sizeof(args[i]));
-      } else
-         FATAL(-1, "CDI: nvidia-ctk-hook: invalid argument: %s", args[i]);
 }
 
 /* Read the CDI spec files needed, and initialize cdi_specs to contain the
@@ -677,6 +649,7 @@ void cdiPC_kind(cJSON *tree, struct cdi_spec *spec)
 void cdiPC_mount(cJSON *tree, struct cdi_spec *spec)
 {
    char *ph, *pg;
+   char *src_dirname = NULL;
    bool bind_p;
    cJSON *j, *opts;
    struct bind bind;
@@ -718,6 +691,17 @@ void cdiPC_mount(cJSON *tree, struct cdi_spec *spec)
         "CDI: can't bind relative guest path: %s", bind.dst);
    bind.flags = 0;
    list_append((void **)&spec->binds, &bind, sizeof(bind));
+
+   // Add shared object library parent directory to list of ldconfig targets.
+   // We use pattern comparision on the path name, rather than helper functions
+   // from elf.h, because 1) it is simple, and 2) it is unclear if libc
+   // development headers are reliably available.
+   bind.src = realpath_ch(bind.src); // absolute path, let ldconfig make links
+   if (path_is_shared_object(bind.src)) {
+      src_dirname = dirname_ch(bind.src);
+      T__ (src_dirname != NULL && src_dirname[0] == '/');
+      list_append((void **)&spec->ldconfigs, &src_dirname, sizeof(src_dirname));
+   }
 }
 
 /* Initialize the cJSON stuff. Quirks:

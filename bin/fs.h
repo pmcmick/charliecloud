@@ -32,6 +32,7 @@ void mkdirs(const char *base, const char *path, char **denylist,
             const char *scratch);
 char *path_absolve(const char *path, const char *cwd, bool cwd_parent_p);
 bool path_exists(const char *path, struct stat *statbuf, bool follow_symlink);
+bool path_is_shared_object(const char *path);
 char *path_join(const char *a, const char *b);
 unsigned long path_mount_flags(const char *path);
 void path_split(const char *path, char **dir, char **base);

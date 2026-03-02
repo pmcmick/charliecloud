@@ -333,6 +333,18 @@ bool path_exists(const char *path, struct stat *statbuf, bool follow_symlink)
    return false;
 }
 
+
+/** Return true if @p path appears to be a shared object library; otherwise,
+    false. */
+bool path_is_shared_object(const char *path)
+{
+   if (path == NULL)
+      return false;
+
+   // Match .so or .so followed by version numbers (e.g., .so.1, .so.1.2.3)
+   return strregex(path, "\\.(so)(\\.[0-9]+(\\.[0-9]+)*)?$");
+}
+
 /* Concatenate paths a and b, then return the result. */
 char *path_join(const char *a, const char *b)
 {

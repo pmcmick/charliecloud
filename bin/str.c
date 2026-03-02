@@ -4,6 +4,7 @@
 #include "config.h"
 
 #include <ctype.h>
+#include <regex.h>
 #include <string.h>
 
 #include "all.h"
@@ -289,6 +290,30 @@ bool streqn(const char *a, const char *b, size_t n)
 #undef strncmp
    return !strncmp(a, b, n);
 #define strncmp strncmp_error
+}
+
+/** Test if a string matches a regular expression pattern.
+
+      @param str      String to test against the pattern.
+
+      @param pattern  POSIX extended regular expression pattern.
+
+    @returns true if @p str matches @p pattern, false otherwise.
+
+    Uses POSIX extended regular expressions (REG_EXTENDED). Note the pattern is
+    compiled for each call. */
+bool strregex(const char *str, const char *pattern)
+{
+   regex_t regex;
+   bool ret;
+
+   T__ (pattern && str);
+
+   T_e (0 == regcomp(&regex, pattern, REG_EXTENDED | REG_NOSUB));
+   ret = (regexec(&regex, str, 0, NULL, 0) == 0);
+   regfree(&regex);
+
+   return ret;
 }
 
 /* Append null-terminated string “str” to the memory buffer “offset” bytes
