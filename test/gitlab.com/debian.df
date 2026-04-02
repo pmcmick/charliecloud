@@ -22,9 +22,9 @@ RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y bash-completion \
                        cloc \
+                       curl \
                        python3-yaml \
                        sudo \
-                       wget \
  && apt-get install -y attr \
                        automake \
                        bats \
@@ -48,25 +48,33 @@ RUN apt-get update \
                        sl \
                        squashfs-tools \
                        stow \
-                       time
+                       time \
+                       wget
+
+# curl(1) configuration; note there is no system location
+COPY curlrc /curlrc
+COPY arch.sh /usr/bin
+RUN chmod 644 /curlrc \
+ && ln -s /curlrc /root/.curlrc
 
 # Generate en_US.utf8 locale (#1934). See: https://serverfault.com/a/894545
 RUN apt-get install -y locales \
  && sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen \
  && locale-gen \
- && locale -a
+ && locale -a | egrep '^(C|POSIX|en)'
 
 # oras(1) to save/restore artifacts we want to pass between jobs that won’t
 # fit in the CI artifacts or cache.
 WORKDIR /usr/src
-RUN version=1.2.3 \
+RUN version=1.3.1 \
  && base=https://github.com/oras-project/oras/releases/download/v${version} \
- && file=oras_${version}_linux_amd64.tar.gz \
- && wget -nv $base/$file \
+ && file=oras_${version}_linux_$(arch.sh).tar.gz \
+ && curl $base/$file \
  && mkdir oras-${version} \
  && cd oras-${version} \
  && tar xf ../$file \
- && mv oras /usr/bin
+ && mv oras /usr/bin \
+ && oras version
 
 
 ### Other Charliecloud dependencies.
@@ -88,7 +96,7 @@ RUN command -v squashfuse \
 
 # ShellCheck
 WORKDIR /usr/src
-RUN wget -nv -O shellcheck.tar.gz \
+RUN curl -o shellcheck.tar.gz \
          https://github.com/koalaman/shellcheck/releases/download/stable/shellcheck-stable.linux.$(uname -m).tar.xz \
  && tar xf shellcheck.tar.gz \
  && mv shellcheck-stable/shellcheck /usr/bin \
@@ -175,6 +183,9 @@ ENV WEIRD_AL_YANKOVIC_IS_THE_GREATEST_MUSICIAN_OF_ALL_TIME=yes
 # [1]: https://en.wikipedia.org/wiki/Mountain_Time_Zone
 ENV TZ=America/Denver
 RUN date +'%c %Z'
+
+# Configure curl.
+RUN ln -s /curlrc $HOME/.curlrc
 
 # Configure Git.
 RUN git config --global user.name 'Judit Polgár' \

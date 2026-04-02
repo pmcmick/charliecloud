@@ -6,8 +6,6 @@ ARG branch
 ARG regy
 FROM alpine:3.22
 
-COPY arch.sh /usr/bin
-
 
 ### OS packages we need
 
@@ -17,6 +15,7 @@ RUN apk upgrade \
             bash-completion \
             bats \
             cjson-dev \
+            curl \
             fuse3 \
             fuse3-dev \
             gc-dev \
@@ -44,9 +43,15 @@ RUN apk upgrade \
 # GNU tar(1) is probably inescapeable.
 RUN apk add tar
 
+# curl(1) configuration; note there is no system location
+COPY curlrc /curlrc
+COPY arch.sh /usr/bin
+RUN chmod 644 /curlrc \
+ && ln -s /curlrc /root/.curlrc
+
 # FIXME: Locales seem to only sort of work in Alpine?
 RUN apk add musl-locales musl-locales-lang \
- && locale -a
+ && locale -a | egrep '^(C|POSIX|en)'
 
 # Currently we depend on various GNU utilities (#2038). See also:
 # https://wiki.alpinelinux.org/wiki/How_to_get_regular_stuff_working
@@ -70,8 +75,9 @@ RUN ln -sf /bin/busybox /usr/bin/install
 RUN apk add clang20 compiler-rt linux-headers lld20
 # Make Clang use its own compiler runtime.
 ENV CC=clang CFLAGS='-fuse-ld=lld -rtlib=compiler-rt'
-# Remove gcc and the libgcc development stuff.
-RUN for i in $(sudo apk info -L gcc); do rm "$i"; done
+# Remove gcc and the libgcc development stuff by rudely deleting all the files
+# in the package. Skip first intro line of listing: “gcc-14.2.0-r6 contains”.
+RUN for i in $(sudo apk info -L gcc | tail -n +2); do rm "$i"; done
 # Remove GNU ld(1).
 RUN rm /usr/bin/ld \
  && ln -s lld /usr/bin/ld
@@ -79,10 +85,10 @@ RUN rm /usr/bin/ld \
 # oras(1) to save/restore artifacts we want to pass between jobs that won’t
 # fit in the CI artifacts or cache.
 WORKDIR /usr/src
-RUN version=1.2.3 \
+RUN version=1.3.1 \
  && base=https://github.com/oras-project/oras/releases/download/v${version} \
  && file=oras_${version}_linux_$(arch.sh).tar.gz \
- && wget -nv $base/$file \
+ && curl $base/$file \
  && mkdir oras-${version} \
  && cd oras-${version} \
  && tar xf ../$file \
@@ -108,7 +114,7 @@ RUN command -v squashfuse \
 
 # ShellCheck
 WORKDIR /usr/src
-RUN wget -nv -O shellcheck.tar.gz \
+RUN curl -o shellcheck.tar.gz \
          https://github.com/koalaman/shellcheck/releases/download/stable/shellcheck-stable.linux.$(uname -m).tar.xz \
  && tar xf shellcheck.tar.gz \
  && mv shellcheck-stable/shellcheck /usr/bin \
@@ -197,6 +203,9 @@ ENV WEIRD_AL_YANKOVIC_IS_THE_GREATEST_MUSICIAN_OF_ALL_TIME=yes
 # Time zone.
 ENV TZ=America/Denver
 RUN date +'%c %Z'
+
+# Configure curl.
+RUN ln -s /curlrc $HOME/.curlrc
 
 # Configure Git.
 RUN git config --global user.name 'Judit Polgár' \

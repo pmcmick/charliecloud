@@ -25,13 +25,31 @@ variables:
   LC_ALL: C                           # boring and consistent
 
 workflow:
-  # Big name doesn’t seem meaningful?
-  #name: "$CI_PIPELINE_SOURCE/$CI_COMMIT_BRANCH$CI_MERGE_REQUEST_IID/$CH_PIPELINE_MODE $CI_COMMIT_SHORT_SHA $CI_COMMIT_TITLE"
+  # WARNING: You can’t just have a rule that sets variables because evaluation
+  # stops at the first matching rule *and* “when:always” is the default. For
+  # this reason, always put explicit “when:always”.
   rules:
-    # Exclude branch pipelines for MRs.
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_OPEN_MERGE_REQUESTS
+    # No branch pipelines except main (use corresponding MR pipeline instead).
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != "main"
       when: never
+    # Do we have access to “Premium” or above CI features? I couldn’t find a
+    # way to test subscription tier directly, so just check if the project is
+    # in the original group. See: #2052.
+    - if: $CI_PROJECT_ROOT_NAMESPACE == "charliecloud"
+      variables:
+        have_premium: yes
+        # 1. Even “saas-linux-medium-arm64” is “Premium”
+        # 2. The ARM runners a lot slower, but increasing size to “large” does
+        #    not seem to help.
+        vm_default_size: medium
+      when: always
+    # We assume forks are “Free” tier and thus get degraded CI. Note that this
+    # is not well tested because we (the Charliecloud team) only run CI at
+    # “Premium” level. See: #2052.
     - when: always
+      variables:
+        have_premium: no
+        vm_default_size: small
 
 
 ### Base jobs & YAML anchors #################################################
@@ -42,9 +60,10 @@ workflow:
   # Use an image tagged with the branch name because “:latest” is not
   # well-defined if multiple branches are open (see issue #1981).
   image: $CI_REGISTRY_IMAGE/ci_$ci_distro:$CI_COMMIT_REF_NAME
-  tags: [saas-linux-medium-$ci_arch]
+  tags: [saas-linux-$vm_default_size-$ci_arch]
   # DNS hiccups seem fairly common; this retries the job if that (or some
   # other failure that’s not our fault) happens.
+  # FIXME: no it doesn’t
   retry:
     max: 2
     when: runner_system_failure
@@ -85,15 +104,13 @@ workflow:
       when: on_success
 .rules-premium:
   # Use this rule if the job requires some “Premium” level or above feature,
-  # e.g. GPU runners [1], so CI works in “Free” tier forks. We couldn’t find a
-  # way to test subscription tier directly, so just test if it’s in the
-  # original group. See: #2052.
+  # e.g. GPU runners [1].
   #
   # [1]: https://docs.gitlab.com/ci/runners/hosted_runners/gpu_enabled/
   rules:
     - if: (   $CH_PIPELINE_MODE == "ci"
            && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
-           && $CI_PROJECT_ROOT_NAMESPACE == "charliecloud")
+           && $have_premium == "yes")
       when: on_success
 
 # Most of the matrixed needs use the same dependencies. Note:
@@ -109,9 +126,28 @@ workflow:
         ci_gc: ['$[[ matrix.ci_gc ]]']
         ci_distro: ['$[[ matrix.ci_distro ]]']
 
+
 ### Jobs that don’t actually test Charliecloud ##############################
 
-ci-images:
+ci-images-retag:
+  # Rebuild manifest lists with image versions appropriate for this pipeline
+  # so they’re available in case of build failures in an earlier pipeline,
+  # which would have prevented that previous pipeline from building them.
+  #
+  # While we could have made “ci-images-tag” run even if “-build” failed, that
+  # doesn’t catch cancelled pipelines and possibly other failure modes.
+  extends: .base
+  stage: pre
+  image: docker:27-cli
+  tags: [saas-linux-small-amd64]
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    -   echo "$CI_REGISTRY_PASSWORD"
+      | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+    - images-manifest $CI_COMMIT_REF_NAME test/gitlab.com/*.df
+
+ci-images-build:
   # Build the images used for the rest of the pipeline, if needed [1]. Notes:
   #
   # 1. This uses a second “service” container for the Docker daemon, which
@@ -128,12 +164,13 @@ ci-images:
   # [1]: https://docs.gitlab.com/ee/ci/docker/using_docker_build.html
   extends: .base
   stage: pre
+  needs: [ci-images-retag]
   image: docker:27-cli       # client tools only?
   rules:
     - when: on_success
   parallel:
     matrix:
-      - ci_arch: [amd64]
+      - ci_arch: [amd64, arm64]
   variables:
     # DOCKER_HOST set automatically
     DOCKER_TLS_CERTDIR: "/certs"
@@ -143,7 +180,22 @@ ci-images:
   script:
     -   echo "$CI_REGISTRY_PASSWORD"
       | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
-    - build-images $CI_COMMIT_REF_NAME test/gitlab.com/*.df
+    - images-build $CI_COMMIT_REF_NAME test/gitlab.com/*.df
+
+ch-images-tag:
+  # This must be a second job serialized after the image build because I
+  # couldn’t find any way to make the manifest lists in a non-racy way.
+  extends: .base
+  stage: pre
+  needs: [ci-images-build]  # all of matrix
+  image: docker:27-cli
+  tags: [saas-linux-small-amd64]
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    -   echo "$CI_REGISTRY_PASSWORD"
+      | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+    - images-manifest $CI_COMMIT_REF_NAME test/gitlab.com/*.df
 
 review-nag:
   extends: .base
@@ -197,14 +249,9 @@ website:
 build:
   stage: test
   extends: [.base, .rules-quick]
-  needs:
-    - job: ci-images
-      parallel:
-        matrix:
-          - ci_arch: ['$[[ matrix.ci_arch ]]']
   parallel:
     matrix:
-      - ci_arch: [amd64]
+      - ci_arch: [amd64, arm64]
         ci_gc: [gc-yes, gc-no]
         ci_distro: [almalinux, alpine, debian]
   script:
@@ -227,7 +274,7 @@ quick:
     CH_IMAGE_CACHE: enabled
   parallel:
     matrix:
-      - ci_arch: [amd64]
+      - ci_arch: [amd64, arm64]
         ci_gc: [gc-yes, gc-no]
         ci_distro: [almalinux, alpine, debian]
   script:
@@ -245,7 +292,7 @@ all-lite:
     CH_IMAGE_CACHE: disabled
   parallel:
     matrix:
-      - ci_arch: [amd64]
+      - ci_arch: [amd64, arm64]
         ci_distro: [almalinux, alpine, debian]
         ci_gc: [gc-yes]
         CH_TEST_BUILDER: [ch-image]
@@ -264,7 +311,7 @@ ch-image-cache-heat:
     CH_IMAGE_CACHE: enabled
   parallel:
     matrix:
-      - ci_arch: [amd64]
+      - ci_arch: [amd64, arm64]
         ci_gc: [gc-yes, gc-no]
         ci_distro: [almalinux, alpine, debian]
   script:
@@ -284,7 +331,7 @@ all-ch-image:
     ci_sudo: sudo-yes
   parallel:
     matrix:
-      - ci_arch: [amd64]
+      - ci_arch: [amd64, arm64]
         ci_gc: [gc-yes]
         ci_distro: [almalinux, alpine, debian]
         ci_prefix:
@@ -295,7 +342,7 @@ all-ch-image:
         CH_TEST_PACK_FMT: [squash-mount]
       - ci_arch: [amd64]
         ci_gc: [gc-no]
-        ci_distro: [almalinux, alpine, debian]
+        ci_distro: [debian]
         ci_prefix: [.]
         CH_TEST_PACK_FMT: [squash-mount]
       - ci_arch: [amd64]

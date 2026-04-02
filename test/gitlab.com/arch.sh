@@ -5,7 +5,11 @@
 
 case $(uname -m) in
     x86_64)
-        echo amd64
+        if [ "$1" = "--nvidia" ]; then
+            echo x86_64
+        else
+            echo amd64
+        fi
         ;;
     aarch64)
         echo arm64

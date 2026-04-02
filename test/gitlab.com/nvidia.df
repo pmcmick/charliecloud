@@ -33,23 +33,26 @@ RUN echo /usr/local/nvidia/lib64 | sudo tee -a /etc/ld.so.conf.d/nvidia.conf
 
 # Set up the nVidia package repository so we can get nvidia-ctk(1) and its
 # dependencies. See: https://developer.nvidia.com/cuda-downloads
-ARG NV_DISTRO=ubuntu2204/x86_64
+#
+# NOTE: nVidia uses *yet another* set of architecture names.
+ARG NV_DISTRO=ubuntu2204
 ARG NV_BASE=https://developer.download.nvidia.com/compute/cuda/repos
 ARG NV_REPO=$NV_BASE/$NV_DISTRO
 WORKDIR /usr/local/src
-RUN KRV=$(  wget -qO- $NV_REPO \
+RUN KRV=$(  curl -o - $NV_REPO/$(arch.sh --nvidia) \
           | sed -En "s/^.*href='cuda-keyring_([0-9.-]+)_all.deb'.*\$/\1/p" \
           | sort -Vr \
           | head -1 ) \
  && echo "keyring version: $KRV" \
- && wget -nv $NV_REPO/cuda-keyring_${KRV}_all.deb \
+ && test -n "$KRV" \
+ && curl $NV_REPO/$(arch.sh --nvidia)/cuda-keyring_${KRV}_all.deb \
  && sudo dpkg -i cuda-keyring_${KRV}_all.deb
 # The ubuntu2204 repository has a bad key (uses obsolete SHA1) which nVidia
 # won’t update. The debian13 repo has a good key but not the
 # “nvidia-container-toolkit” package which is kind of important. 🙄 Therefore
 # turn off signature verification.
 RUN sudo sed -Ei 's/\[signed-by=.+\]/[allow-insecure=yes]/' \
-                 /etc/apt/sources.list.d/cuda-ubuntu2204-x86_64.list \
- && cat /etc/apt/sources.list.d/cuda-ubuntu2204-x86_64.list
+             /etc/apt/sources.list.d/cuda-ubuntu2204-$(arch.sh --nvidia).list \
+ && cat /etc/apt/sources.list.d/cuda-ubuntu2204-$(arch.sh --nvidia).list
 RUN sudo apt-get update
 RUN sudo apt-get install -y --allow-unauthenticated nvidia-container-toolkit

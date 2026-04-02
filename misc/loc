@@ -68,6 +68,7 @@ conf-like
     filename .dockerignore
     filename .gitattributes
     filename .gitignore
+    filename curlrc
     3rd_gen_scale 1.00
     end_of_line_continuation \\$
 Dockerfile
@@ -264,8 +265,9 @@ find ./examples ./test -type f -a \( \
      -o -path ./examples/spack/packages.yaml \
      -o -path ./examples/spack/libfuse.patch \
      -o -path ./test/fixtures/README \
-     -o -path ./test/gitlab.com/build-images \
-     -o -path ./test/gitlab.com/expand-matrices \
+     -o -path ./test/gitlab.com/curlrc \
+     -o -path ./test/gitlab.com/images-build \
+     -o -path ./test/gitlab.com/images-manifest \
      -o -path ./test/gitlab.com/reviews-email \
      -o -path ./test/approved-trailing-whitespace \
      -o -path ./test/common.bash \
