@@ -53,6 +53,7 @@
 #include "config.h"
 
 #include <string.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #ifdef HAVE_GC
@@ -89,6 +90,10 @@ void GC_set_markers_count(unsigned int ct);
 ssize_t stack_prev = 0;
 ssize_t heap_prev = 0;
 ssize_t anon_prev = 0;
+
+/* Buffer backing /proc/.../cmdline. See proc_names_init(). */
+char *cmdline;
+size_t cmdline_sz;  // includes terminating zero on last argument
 
 #ifdef HAVE_GC
 
@@ -345,6 +350,102 @@ void mem_log(const char *when)
    syslog(SYSLOG_PRI, "%s", s);
 #endif
 #endif
+}
+
+/** Remember certain memory addresses so we can change process names later.
+
+      @param argc  Number of command line arguments that @c main() got.
+
+      @param argv  Array of pointers into the command line arguments buffer;
+                   also an argument of @c main().
+
+    A process has *two* names, accessible to userspace via files in /proc:
+
+      1. /proc/$PID/comm is a short name of ≤16 bytes [1].
+
+      2. /proc/$PID/cmdline is a sequence of null-separated string listing the
+         command line arguments, the first of which should be the process
+         name, terminated by an empty string (two consecutive null bytes) [2].
+         I believe this is just read directly from process memory starting
+         with argv[0] (i.e., the command line arguments are stored one after
+         another in this format, and argv is just an index into that), except
+         the double-null terminator is synthetic (the kernel uses arg_end
+         field of struct mm_struct) [3].
+
+     It is not clear to me which is used where, so we just set them both. The
+     short name is easy to set: with prctl(2), writing to the /proc file, or a
+     wrapper in some libc called pthread_setname_np(3).
+
+     The second is harder. We must overwrite the buffer containing the command
+     line arguments in-place, because there is no library function to do it
+     for us. For now, we bet there is enough room here and truncate if not
+     (e.g., “ch-run (FUSE helper)” is 22 bytes including two terminating
+     nulls, which is a pretty short command line).
+
+     It *is* possible to overflow by moving the environment variables, whose
+     buffer follows, and using that. This is what login(8) [4] and at least
+     one blog post [5] do. (The Linux sources [3] refer to a nonexistent
+     library call setproctitle(3) that I believe is supposed to implement this
+     behavior.)
+
+     This function just records the addresses we need to do all that later.
+
+     [1]: https://man7.org/linux/man-pages/man5/proc_pid_comm.5.html
+     [2]: https://man7.org/linux/man-pages/man5/proc_pid_cmdline.5.html
+     [3]: https://elixir.bootlin.com/linux/v6.18.6/source/fs/proc/base.c#L291
+     [4]: https://github.com/util-linux/util-linux/blob/ff0ac0f/login-utils/login.c#L222
+     [5]: https://stupefydeveloper.blogspot.com/2008/10/linux-change-process-name.html */
+void proc_names_init(int argc, char **argv)
+{
+   char *beyond_argv;
+
+   T__ (argc >= 1);
+   cmdline = argv[0];
+   T__ (cmdline);
+
+   // Address of first byte that is beyond the argv strings.
+   beyond_argv = argv[argc-1] + strlen(argv[argc-1]) + 2;
+   cmdline_sz = beyond_argv - cmdline;
+   DEBUG("argv: %zd bytes [%p, %p)", (long)cmdline_sz, cmdline, beyond_argv);
+}
+
+/** Set process names.
+
+    @param shortname  Process short name to use, at most 15 bytes not
+                      including the terminating null.
+
+    @param longname   Long name to use.
+
+    Set the calling process’ short name (/proc/$PID/comm) to
+    @p shortname and its command line (/proc/$PID/cmdline) to as many bytes of
+    @p longname as will fit. For both buffers, independent copies are used.
+
+    We have the caller provide both assuming they are smarter about making a
+    short name than truncation would be.
+
+    See also proc_names_init(). */
+void proc_names_set(const char *shortname, const char *longname)
+{
+   char * longname_trunc = strdup_ch(longname);
+   size_t longname_sz = strlen(longname);
+
+   if (longname_sz > cmdline_sz - 2) {
+      longname_trunc[cmdline_sz - 1] = '\0';  // truncate
+      WARNING("truncated long process name from %ld to %ld",
+              longname_sz, strlen(longname_trunc));
+   }
+
+   DEBUG("renaming self: %s, %s", shortname, longname_trunc);
+
+   T__ (strlen(shortname) <= 15);
+   Z__ (prctl(PR_SET_NAME, shortname));
+
+   // Zero out the whole command line because I’m not quite sure when the
+   // kernel stops.
+   memset(cmdline, '\0', cmdline_sz);
+
+   // Copy over the long name.
+   strcpy(cmdline, longname_trunc);
 }
 
 /* Change the size of allocated buffer p to size bytes. Like realloc(3), if p

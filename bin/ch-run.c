@@ -255,6 +255,7 @@ int main(int argc, char *argv[])
 
    logging_init(args.log_color, args.log_test);
    mem_log("init");
+   proc_names_init(argc, argv);
 #ifdef HAVE_JSON
    json_init();
 #endif

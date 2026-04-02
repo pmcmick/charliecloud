@@ -150,6 +150,9 @@ int sq_loop(bool threaded_p)
    struct sigaction fin, ign;
    int looped, exit_code, child_status;
 
+   // Rename ourself to avoid confusing users (e.g., Nick).
+   proc_names_set("ch-run (FUSE)", "ch-run (FUSE helper)");
+
    // Unblock signals we wish to handle because we can't predict or assume mask
    // contents inherited from SLURM [0]. Use pthread_sigmask(3) instead of
    // sigprocmask(2) because it handles both single and multi-thread calling

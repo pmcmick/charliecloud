@@ -31,4 +31,6 @@ void *malloc_zeroed(size_t size, bool pointerful);
 void mem_exit(void);
 void mem_init(void);
 void mem_log(const char *when);
+void proc_names_init(int argc, char **argv);
+void proc_names_set(const char *shortname, const char *longname);
 void *realloc_ch(void *p, size_t size, bool pointerful);
