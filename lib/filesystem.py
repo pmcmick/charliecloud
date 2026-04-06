@@ -321,6 +321,68 @@ class Path(os.PathLike):
          del ret[-1]
       return ret
 
+   @property
+   def stem(self):
+      """For example:
+
+         >>> Path("foo/bar.tar.gz").stem
+         'bar.tar'
+         >>> Path("foo/bar.tar").stem
+         'bar'
+         >>> Path("foo/bar").stem
+         'bar'
+         >>> Path("foo/.bar").stem
+         '.bar'
+      """
+      parts = self.name.rsplit(".", maxsplit=1)
+      if (parts[0] == ""):  # starts with dot
+         return "." + parts[1]
+      return parts[0]
+
+   @property
+   def suffix(self):
+      """WARNING: Like pathlib.Path, leading dot *is* confusingly included in
+         the suffix. For example:
+
+         >>> Path("foo/bar.tar.gz").suffix
+         '.gz'
+         >>> Path("foo/bar.tar").suffix
+         '.tar'
+         >>> Path("foo/bar").suffix
+         ''
+         >>> Path("foo/bar.").suffix
+         '.'
+         >>> Path("foo/.bar").suffix
+         ''
+      """
+      parts = self.name.rsplit(".", maxsplit=1)
+      if (len(parts) == 1 or parts[0] == ""):  # no suffix
+         return ""
+      return "." + parts[1]
+
+   @property
+   def suffixes(self):
+      """For example:
+
+         >>> Path("foo/bar.tar.gz").suffixes
+         ['.tar', '.gz']
+         >>> Path("foo/bar.tar").suffixes
+         ['.tar']
+         >>> Path("foo/bar").suffixes
+         []
+         >>> Path("foo/bar.").suffixes
+         ['.']
+         >>> Path("foo/.bar").suffixes
+         []
+         """
+      parts = self.name.split(".")
+      if (parts[0] == ""):  # no suffix, starts with dot
+         return []
+      parts.pop(0)  # rm base
+      return ["." + i for i in parts]
+
+
+
    def exists(self, links=False):
       """Return True if I exist, False otherwise. Iff links, follow symlinks.
 
@@ -623,6 +685,25 @@ class Path(os.PathLike):
    @property
    def root_p(self):
       return (self.path == "/")
+
+   @property
+   def stem_min(self):
+      """Final path component without any suffixes. Like .stem, but removes
+         all suffixes rather than just the last one. For example
+
+           >>> Path("foo/bar.tar.gz").stem_min
+           'bar'
+           >>> Path("foo/bar.tar").stem_min
+           'bar'
+           >>> Path("foo/bar").stem_min
+           'bar'
+           >>> Path("foo/.bar").stem_min
+           '.bar'
+      """
+      parts = self.name.split(".", maxsplit=1)
+      if (parts[0] == ""):  # starts with dot
+         return "." + parts[1]
+      return parts[0]
 
    @property
    def trailed_p(self):

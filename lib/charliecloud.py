@@ -117,10 +117,6 @@ ARCH_MAP = { "armv5l":    "arm/v5",
 ARCH_MAP_FALLBACK = { "arm/v7": ("arm",),
                       "arm64/v8": ("arm64",) }
 
-# Incompatible option pairs for the ch-image command line
-CLI_INCOMPATIBLE_OPTS = [("quiet", "verbose"),
-                         ("xattrs", "no_xattrs")]
-
 # String to use as hint when we throw an error that suggests a bug.
 BUG_REPORT_PLZ = "please report this bug: https://github.com/hpc/charliecloud/issues"
 
@@ -225,51 +221,6 @@ class Arch_Dict(collections.UserDict):
          WARNING("arch %s requested but falling back to %s" %
                  (k, self._fallback_key(k)))
       return result
-
-
-class ArgumentParser(argparse.ArgumentParser):
-
-   class HelpFormatter(argparse.HelpFormatter):
-
-      # Suppress duplicate metavar printing when option has both short and
-      # long flavors. E.g., instead of:
-      #
-      #   -s DIR, --storage DIR  set builder internal storage directory to DIR
-      #
-      # print:
-      #
-      #   -s, --storage DIR      set builder internal storage directory to DIR
-      #
-      # From https://stackoverflow.com/a/31124505.
-      def _format_action_invocation(self, action):
-         if (not action.option_strings or action.nargs == 0):
-            return super()._format_action_invocation(action)
-         default = self._get_default_metavar_for_optional(action)
-         args_string = self._format_args(action, default)
-         return ', '.join(action.option_strings) + ' ' + args_string
-
-   def __init__(self, sub_title=None, sub_metavar=None, *args, **kwargs):
-      super().__init__(formatter_class=self.HelpFormatter, *args, **kwargs)
-      self._optionals.title = "options"  # https://stackoverflow.com/a/16981688
-      if (sub_title is not None):
-         self.subs = self.add_subparsers(title=sub_title, metavar=sub_metavar)
-
-   def add_parser(self, title, desc, *args, **kwargs):
-      return self.subs.add_parser(title, help=desc, description=desc,
-                                  *args, **kwargs)
-
-   def parse_args(self, *args, **kwargs):
-      cli = super().parse_args(*args, **kwargs)
-      if (not hasattr(cli, "func")):
-         self.error("CMD not specified")
-      # Bring in environment variables that set options.
-      if (cli.bucache is None and "CH_IMAGE_CACHE" in os.environ):
-         try:
-            cli.bucache = Build_Mode(os.environ["CH_IMAGE_CACHE"])
-         except ValueError:
-            FATAL("$CH_IMAGE_CACHE: invalid build cache mode: %s"
-                  % os.environ["CH_IMAGE_CACHE"])
-      return cli
 
 
 class OrderedSet(collections.abc.MutableSet):
@@ -656,7 +607,6 @@ def dependencies_check():
       ERROR("%s dependency: %s" % (p, v))
    if (len(depfails) > 0):
       exit(1)
-
 def digest_trim(d):
    """Remove the algorithm tag from digest d and return the rest.
 
@@ -680,61 +630,44 @@ def done_notify():
 def exit(code):
    profile_stop()
    profile_dump()
+   warnings_dump()
    sys.exit(code)
 
-def init(cli):
-   # logging
-   global log_festoon, log_fp, log_level, trace_fatal, xattrs_save
-   incomp_opts = 0
-   for (x,y) in CLI_INCOMPATIBLE_OPTS:
-      if (getattr(cli, x) and getattr(cli, y)):
-         ERROR("“--%s” incompatible with “--%s”" % ((x.replace("_","-"),
-                                                     y.replace("_","-"))))
-         incomp_opts += 1
-   if (incomp_opts > 0):
-      FATAL("%d incompatible option pair(s)" % incomp_opts)
-   xattrs_save = ((cli.xattrs) or (("CH_XATTRS" in os.environ) and (not cli.no_xattrs)))
-   trace_fatal = (cli.debug or bool(os.environ.get("CH_IMAGE_DEBUG", False)))
-   log_level = Log_Level(cli.verbose - cli.quiet)
-   assert (-3 <= log_level.value <= 3)
-   if (log_level <= Log_Level.STDERR):
-      # suppress writing to stdout (particularly “print”).
-      sys.stdout = open(os.devnull, 'w')
-   if ("CH_LOG_FESTOON" in os.environ):
-      log_festoon = True
-   file_ = os.getenv("CH_LOG_FILE")
-   if (file_ is not None):
-      log_fp = file_.open("at")
-   atexit.register(color_reset, log_fp)
+def init(conf):
+   # logging, redundant if we parsed a CLI but it’s idempotent
+   init_logging(conf)
+   # xattrs
+   global xattrs_save
+   xattrs_save = ((conf.xattrs) or (    ("CH_XATTRS" in os.environ)
+                                    and (not conf.no_xattrs)))
+   # good morning
    VERBOSE("version: %s" % version.VERSION)
-   VERBOSE("verbose level: %d (%s))" % (log_level.value, log_level.name))
+   VERBOSE("verbose level: %d %s" % (log_level.value, log_level.name))
    VERBOSE("save xattrs: %s" % str(xattrs_save))
    # signal handling
    signal.signal(signal.SIGINT, sigterm)
    signal.signal(signal.SIGTERM, sigterm)
    # storage directory
    global storage
-   storage = fs.Storage(cli.storage)
-   fs.storage_lock = not cli.no_lock
+   storage = fs.Storage(conf.storage)
+   fs.storage_lock = not conf.no_lock
    # architecture
    global arch, arch_host
-   assert (cli.arch is not None)
+   assert (conf.arch is not None)
    arch_host = arch_host_get()
-   if (cli.arch == "host"):
+   if (conf.arch == "host"):
       arch = arch_host
    else:
-      arch = cli.arch
+      arch = conf.arch
    # download cache
-   if (cli.always_download):
+   if (conf.always_download):
       dlcache = Download_Mode.WRITE_ONLY
    else:
       dlcache = Download_Mode.ENABLED
    global dlcache_p
    dlcache_p = (dlcache == Download_Mode.ENABLED)
    # registry authentication
-   if (cli.func.__module__ == "push"):
-      rg.auth_p = True
-   elif (cli.auth):
+   if (conf.auth or conf.subcommand_name == "push"):
       rg.auth_p = True
    elif ("CH_IMAGE_AUTH" in os.environ):
       rg.auth_p = (os.environ["CH_IMAGE_AUTH"] == "yes")
@@ -749,12 +682,30 @@ def init(cli):
                                     + " common exploits"))
    # misc
    global password_many, profiling
-   password_many = cli.password_many
-   profiling = cli.profile
-   if (cli.tls_no_verify):
+   password_many = conf.password_many
+   profiling = conf.profile
+   if (conf.tls_no_verify):
       rg.tls_verify = False
       rpu = rg.requests.packages.urllib3
       rpu.disable_warnings(rpu.exceptions.InsecureRequestWarning)
+
+def init_logging(conf):
+   global log_festoon, log_fp, log_level, trace_fatal
+   # log level
+   log_level = Log_Level(conf.verbose - conf.quiet)
+   assert (-3 <= log_level.value <= 3)
+   trace_fatal = (conf.debug or bool(os.environ.get("CH_IMAGE_DEBUG", False)))
+   # various drama
+   if (log_level <= Log_Level.STDERR):
+      # suppress writing to stdout (particularly “print”).
+      sys.stdout = open(os.devnull, 'w')
+   if ("CH_LOG_FESTOON" in os.environ):
+      log_festoon = True
+   file_ = os.getenv("CH_LOG_FILE")
+   if (file_ is not None):
+      log_fp = file_.open("at")
+   # callbacks to clean up on exit
+   atexit.register(color_reset, log_fp)
 
 def kill_blocking(pid, timeout=10):
    """Kill process pid with SIGTERM (the friendly one) and wait for it to

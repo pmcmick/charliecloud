@@ -23,7 +23,7 @@ Synopsis
    $ ch-image [...] push [--image DIR] IMAGE_REF [DEST_REF]
    $ ch-image [...] reset
    $ ch-image [...] undelete IMAGE_REF
-   $ ch-image { --help | --version | --dependencies }
+   $ ch-image { --help | --version }
 
 
 Description
@@ -40,11 +40,6 @@ Options that print brief information and then exit:
     Print help and exit successfully. If specified before the sub-command,
     print general help and list of sub-commands; if after the sub-command,
     print help specific to that sub-command.
-
-  :code:`--dependencies`
-    Report dependency problems on standard output, if any, and exit. If all is
-    well, there is no output and the exit is successful; in case of problems,
-    the exit is unsuccessful.
 
   :code:`--version`
     Print version number and exit successfully.
@@ -688,13 +683,12 @@ Options:
 
     2. If Dockerfile has extension :code:`df` or :code:`dockerfile`: use the
        basename with the same transformation, e.g. :code:`baz.@QUX.dockerfile`
-       -> :code:`baz.qux`.
+       → :code:`baz.qux`.
 
-    3. If context directory is not :code:`/`: use its name, i.e. the last
-       component of the absolute path to the context directory, with the same
-       transformation,
+    3. If the directory containing the Dockerfile is not :code:`/`: use its
+       name with the same transformation,
 
-    4. Otherwise (context directory is :code:`/`): use :code:`root`.
+    4. Otherwise (Dockerfile is in :code:`/`): use :code:`root`.
 
     If no colon present in the name, append :code:`:latest`.
 
@@ -1806,6 +1800,10 @@ generally will not need this; it is intended for testing and debugging.
    * :code:`bucache-dot`. Exit successfully if build cache DOT trees can be
      written, unsuccessfully with an error message otherwise. With :code:`-v`,
      also print version information about dependencies.
+
+   * :code:`dependencies`. Report dependency problems on standard output, if
+     any, and exit. If all is well, there is no output and the exit is
+     successful; in case of problems, the exit is unsuccessful.
 
    * :code:`python-path`. Print the path to the Python interpreter in use and
      exit successfully.

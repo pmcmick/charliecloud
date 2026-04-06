@@ -88,7 +88,16 @@ EOF
     [[ $status -eq 1 ]]
     [[ $output != *'info'* ]]
     [[ $output != *'warning: warning'* ]]
-    [[ $output = *'error: the program failed inexplicably'* ]]
+    [[ $output = *'error: the program failed explicably'* ]]
+}
+
+
+@test 'ch-image usage errors' {
+  # missing subcommand
+  run ch-image --tls-no-verify
+  echo "$output"
+  [[ $status -ne 0 ]]
+  [[ $output = *'error: SUBCOMMAND not specified'* ]]
 }
 
 
@@ -141,7 +150,7 @@ EOF
     [[ $output == *"deleting image: tmpimg1"* ]]
     [[ $output == *"error: no matching image, can"?"t delete: doesnotexist"* ]]
     [[ $output == *"deleting image: tmpimg2"* ]]
-    [[ $output == *"error: unable to delete 1 invalid image(s)"* ]]
+    [[ $output == *"error: 1 glob(s) matched no image"* ]]
 
     # Delete list of images with multiple invalid images
     tmpimg_build tmpimg1 tmpimg2
@@ -152,7 +161,7 @@ EOF
     [[ $output == *"error: no matching image, can"?"t delete: doesnotexist"* ]]
     [[ $output == *"deleting image: tmpimg2"* ]]
     [[ $output == *"error: no matching image, can"?"t delete: doesnotexist2"* ]]
-    [[ $output == *"error: unable to delete 2 invalid image(s)"* ]]
+    [[ $output == *"error: 2 glob(s) matched no image"* ]]
 }
 
 
@@ -176,7 +185,7 @@ EOF
     rmdir "$CH_IMAGE_STORAGE"/img/deletetest/dev
 
     # Delete image.
-    ch-image delete deletetest
+    ch-image delete -vv deletetest
     run ch-image list
     echo "$output"
     [[ $status -eq 0 ]]
@@ -315,7 +324,7 @@ EOF
     run ch-image import -v /doesnotexist imptest
     echo "$output"
     [[ $status -eq 1 ]]
-    [[ $output = *"error: can"?"t copy: not found: /doesnotexist"* ]]
+    [[ $output = *"error: can"?"t import: not found: /doesnotexist"* ]]
 
     # invalid destination reference
     run ch-image import -v "${fixtures}/empty" 'badchar*'
@@ -1041,7 +1050,7 @@ EOF
   run ch-image modify -c 'echo foo' -- alpine:3.17 alpine:3.17
   echo "$output"
   [[ $status -ne 0 ]]
-  [[ $output = *'output must be different from source image'* ]]
+  [[ $output = *'destination must be different from source image'* ]]
 
   # non-existent shell
   run ch-image modify -i -S "doesnotexist" -- alpine:3.17 tmpimg

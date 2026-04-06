@@ -6,138 +6,127 @@ import re
 import sys
 
 import charliecloud as ch
-import build_cache as bu
+import cli
 import filesystem as fs
-import force
 import image as im
-
 import irtree
 
 # See image.py for the messy import of this.
 lark = im.lark
 
+
 ## Main ##
 
-def main(cli):
-   irtree.cli = cli
+class Dockerfile_CLI(cli.Build_CLI):
+   name = "build"
+   doc = "Create new image from Dockerfile recipe."
+   flag_groups = {
+      None: {
+         ("f", "file"):
+            dict(metavar="PATH", type=fs.Path,
+                 h="Dockerfile to use (default: CONTEXT/Dockerfile)"),
+         ("n", "dry-run"):
+            dict(action="store_true",
+                 h="don’t actually execute instructions"),
+         ("parse-only"):
+            dict(action="store_true",
+                 h="stop after parsing the Dockerfile"),
+         # “Tag” is a term used by other implementations. We prefer that an
+         # image instead has a “name”. However, accept “-t” for compatibility.
+         ("t", "tag"):
+            dict(metavar="NAME",
+                 h="name (tag) of image to create (default: inferred)"),
+         "CONTEXT":
+            # need to do some string tests later so don’t use type=fs.Path
+            dict(h="context directory (source root for COPY and RSYNC)"),
+      }
+   }
+   flag_groups.update(cli.Build_CLI.flag_groups)
 
-   cli_process_common(cli)
+   def main_real(self):
+      # Read input file.
+      if (self.c.file == "-" or self.c.context == "-"):
+         text = ch.ossafe("can’t read stdin", sys.stdin.read)
+      elif (not self.c.context.is_dir()):
+         ch.FATAL("context must be a directory: %s" % self.c.context)
+      else:
+         fp = fs.Path(self.c.file).open("rt")
+         text = ch.ossafe("can’t read: %s" % self.c.file, fp.read)
+         ch.close_(fp)
+      # Parse it.
+      tree = parse_dockerfile(self.c.file, text)
+      # Sometimes we exit after parsing.
+      if (self.c.parse_only):
+         ch.exit(0)
+      # If it uses RSYNC, fail fast if appropriate rsync(1) not present.
+      if (tree.child("rsync") is not None):
+         try:
+            ch.version_check(["rsync", "--version"], ch.RSYNC_MIN)
+         except ch.Fatal_Error:
+            ch.ERROR("Dockerfile uses RSYNC, so rsync(1) is required")
+            raise
+      # Execute ...
+      irtree.parse_tree_traverse(tree, self.c)
 
-   # Process CLI. Make appropriate modifications to “cli” instance and return
-   # Dockerfile text.
-   text = cli_process(cli)
+   def validate_parse(self):
+      super().validate_parse()
+      # Error out if the context looks like a URL. This can be a typical
+      # looking URL e.g. “https://...” or also something like
+      # “git@github.com:...”. The line noise in the second line of the regex
+      # is to match this form. Note this test is why we don’t convert the
+      # context to a fs.Path object at parse time. Username and host
+      # characters from https://tools.ietf.org/html/rfc3986.
+      if (re.search(r"""^(  [\w.~%!$&'\(\)\*\+,;=-]+@[\w.~%!$&'\(\)\*\+,;=-]+:
+                          | (git|git+ssh|http|https|ssh)://)""",
+                    self.c.context, re.VERBOSE)):
+         ch.FATAL(  "not yet supported: issue #773: URL context: %s"
+                  % self.c.context)
+      # Now we know the context is really a path. This can’t fail.
+      self.c.context = fs.Path(self.c.context)
+      # Infer input file if needed.
+      if (self.c.file is None):
+         self.c.file = self.c.context // "Dockerfile"
+      # Translate -t to what irtree expects.
+      self.c.dst_name = self.c.tag
+      # Infer image name if needed.
+      if (not self.c.dst_name):
+         ext_all = "".join(self.c.file.suffixes)
+         ext_last = self.c.file.suffix
+         base_min = self.c.file.stem_min
+         base_max = self.c.file.stem
+         parent = self.c.file.parent.resolve()
+         if (base_min == "Dockerfile" and ext_all):
+            # e.g. Dockerfile.@FOO.bar → foo.bar
+            ch.VERBOSE("inferred name from extension: %s" % ext_all)
+            dst_raw = ext_all
+         elif (ext_last in (".df", ".dockerfile")):
+            # e.g. baz.@QUX.dockerfile → baz.qux
+            ch.VERBOSE("inferred name from basename: %s" % base_max)
+            dst_raw = base_max
+         elif (parent != fs.Path("/")):
+            # non-standard Dockerfile name, use containing directory name
+            ch.VERBOSE("inferring name from directory: %s" % parent)
+            dst_raw = parent.name
+         else:
+            # OK then, containing directory has no name either.
+            ch.VERBOSE("default name because Dockerfile in root directory")
+            dst_raw = "root"
+         self.c.dst_name = re.sub(r"[^a-z0-9_.-]", "", dst_raw.lower())
+         self.c.dst_name = self.c.dst_name.lstrip(".")
+         if (len(self.c.dst_name) == 0):
+            ch.FATAL("inferred image name is empty, giving up")
+         ch.INFO("inferred image name: %s" % self.c.dst_name)
+      # Warn about .dockerignore files.
+      if ((self.c.context // ".dockerignore").exists()):
+         ch.WARNING("not yet supported, ignored: .dockerignore (issue #777)")
 
-   tree = parse_dockerfile(text, cli)
-
-   # Count the number of stages (i.e., FROM instructions)
-   image_ct = sum(1 for i in tree.children_("from_"))
-
-   irtree.parse_tree_traverse(tree, image_ct, cli)
 
 ## Functions ##
 
-# Function that processes parsed CLI, modifying the passed “cli” object
-# appropriately as it does. Returns the text of the file used for the build
-# operation. Note that Python passes variables to functions by their object
-# reference, so changes made to mutable objects (which “cli” is) will persist in
-# the scope of the caller.'
-def cli_process(cli):
-   # Infer input file if needed.
-   if (cli.file is None):
-      cli.file = cli.context + "/Dockerfile"
-
-   # Infer image name if needed.
-   if (cli.tag is None):
-      path = os.path.basename(cli.file)
-      if ("." in path):
-         (base, ext_all) = str(path).split(".", maxsplit=1)
-         (base_all, ext_last) = str(path).rsplit(".", maxsplit=1)
-      else:
-         base = None
-         ext_last = None
-      if (base == "Dockerfile"):
-         cli.tag = ext_all
-         ch.VERBOSE("inferring name from Dockerfile extension: %s" % cli.tag)
-      elif (ext_last in ("df", "dockerfile")):
-         cli.tag = base_all
-         ch.VERBOSE("inferring name from Dockerfile basename: %s" % cli.tag)
-      elif (os.path.abspath(cli.context) != "/"):
-         cli.tag = os.path.basename(os.path.abspath(cli.context))
-         ch.VERBOSE("inferring name from context directory: %s" % cli.tag)
-      else:
-         assert (os.path.abspath(cli.context) == "/")
-         cli.tag = "root"
-         ch.VERBOSE("inferring name with root context directory: %s" % cli.tag)
-      cli.tag = re.sub(r"[^a-z0-9_.-]", "", cli.tag.lower())
-      ch.INFO("inferred image name: %s" % cli.tag)
-
-
-   ch.DEBUG(cli)
-
-   # Guess whether the context is a URL, and error out if so. This can be a
-   # typical looking URL e.g. “https://...” or also something like
-   # “git@github.com:...”. The line noise in the second line of the regex is
-   # to match this second form. Username and host characters from
-   # https://tools.ietf.org/html/rfc3986.
-   if (re.search(r"""  ^((git|git+ssh|http|https|ssh)://
-                     | ^[\w.~%!$&'\(\)\*\+,;=-]+@[\w.~%!$&'\(\)\*\+,;=-]+:)""",
-                 cli.context, re.VERBOSE) is not None):
-      ch.FATAL("not yet supported: issue #773: URL context: %s" % cli.context)
-   if (os.path.exists(cli.context + "/.dockerignore")):
-      ch.WARNING("not yet supported, ignored: issue #777: .dockerignore file")
-
-   # Read input file.
-   if (cli.file == "-" or cli.context == "-"):
-      text = ch.ossafe("can’t read stdin", sys.stdin.read)
-   elif (not os.path.isdir(cli.context)):
-      ch.FATAL("context must be a directory: %s" % cli.context)
-   else:
-      fp = fs.Path(cli.file).open("rt")
-      text = ch.ossafe("can’t read: %s" % cli.file, fp.read)
-      ch.close_(fp)
-
-   return text
-
-# Process common opts between modify and build.
-def cli_process_common(cli):
-   # --force and friends.
-   if (cli.force_cmd and cli.force == ch.Force_Mode.FAKEROOT):
-      ch.FATAL("--force-cmd and --force=fakeroot are incompatible")
-   if (not cli.force_cmd):
-      cli.force_cmd = force.FORCE_CMD_DEFAULT
-   else:
-      cli.force = ch.Force_Mode.SECCOMP
-      # convert cli.force_cmd to parsed dict
-      force_cmd = dict()
-      for line in cli.force_cmd:
-         (cmd, args) = force.force_cmd_parse(line)
-         force_cmd[cmd] = args
-      cli.force_cmd = force_cmd
-   ch.VERBOSE("force mode: %s" % cli.force)
-   if (cli.force == ch.Force_Mode.SECCOMP):
-      for (cmd, args) in cli.force_cmd.items():
-         ch.VERBOSE("force command: %s" % ch.argv_to_string([cmd] + args))
-   if (    cli.force == ch.Force_Mode.SECCOMP
-       and ch.cmd([ch.CH_BIN + "/ch-run", "--feature=seccomp"],
-                  fail_ok=True) != 0):
-      ch.FATAL("ch-run was not built with seccomp(2) support")
-
-   # Deal with build arguments.
-   def build_arg_get(arg):
-      kv = arg.split("=")
-      if (len(kv) == 2):
-         return kv
-      else:
-         v = os.getenv(kv[0])
-         if (v is None):
-            ch.FATAL("--build-arg: %s: no value and not in environment" % kv[0])
-         return (kv[0], v)
-   cli.build_arg = dict( build_arg_get(i) for i in cli.build_arg )
-
-def parse_dockerfile(text, cli):
+def parse_dockerfile(path, text):
    # Parse it.
    parser = lark.Lark(im.GRAMMAR_DOCKERFILE, parser="earley",
-                      propagate_positions=True, tree_class=im.Tree)
+                     propagate_positions=True, tree_class=im.Tree)
    # Avoid Lark issue #237: lark.exceptions.UnexpectedEOF if the file does not
    # end in newline.
    text += "\n"
@@ -146,19 +135,6 @@ def parse_dockerfile(text, cli):
    except lark.exceptions.UnexpectedInput as x:
       ch.VERBOSE(x)  # noise about what was expected in the grammar
       ch.FATAL("can’t parse: %s:%d,%d\n\n%s"
-               % (cli.file, x.line, x.column, x.get_context(text, 39)))
+               % (path, x.line, x.column, x.get_context(text, 39)))
    ch.VERBOSE(tree.pretty()[:-1])  # rm trailing newline
-
-   # Sometimes we exit after parsing.
-   if (cli.parse_only):
-      ch.exit(0)
-
-   # If we use RSYNC, error out quickly if appropriate rsync(1) not present.
-   if (tree.child("rsync") is not None):
-      try:
-         ch.version_check(["rsync", "--version"], ch.RSYNC_MIN)
-      except ch.Fatal_Error:
-         ch.ERROR("Dockerfile uses RSYNC, so rsync(1) is required")
-         raise
-
    return tree

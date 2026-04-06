@@ -1,6 +1,7 @@
 import getpass
 import hashlib
 import io
+import json
 import os
 import re
 import types
@@ -8,6 +9,9 @@ import urllib
 import urllib.parse
 
 import charliecloud as ch
+import build_cache as bu
+import image as im
+import version
 
 
 ## Hairy imports ##
@@ -38,6 +42,16 @@ TYPES_INDEX = \
     "oci1":    "application/vnd.oci.image.index.v1+json"}
 TYPE_CONFIG = "application/vnd.docker.container.image.v1+json"
 TYPE_LAYER = "application/vnd.docker.image.rootfs.diff.tar.gzip"
+
+# Internal library of manifests, e.g. for “FROM scratch” (issue #1013).
+manifests_internal = {
+   "scratch": {  # magic empty image
+      "schemaVersion": 2,
+      "config": { "digest": None },
+      "layers": []
+   }
+}
+
 
 ## Globals ##
 
@@ -627,3 +641,441 @@ class HTTP:
          ch.VERBOSE("initializing session")
          self.session = requests.Session()
          self.session.verify = tls_verify
+
+
+class Image_Puller:
+
+   __slots__ = ("architectures",  # key: architecture, value: manifest digest
+                "config_hash",
+                "digests",
+                "image",
+                "layer_hashes",
+                "registry",
+                "sid_input",
+                "src_ref")
+
+   def __init__(self, image, src_ref):
+      self.architectures = None
+      self.config_hash = None
+      self.digests = dict()
+      self.image = image
+      self.layer_hashes = None
+      self.registry = HTTP(src_ref)
+      self.sid_input = None
+      self.src_ref = src_ref
+
+   @property
+   def config_path(self):
+      if (self.config_hash is None):
+         return None
+      else:
+         return ch.storage.download_cache // (self.config_hash + ".json")
+
+   @property
+   def fatman_path(self):
+      return ch.storage.fatman_for_download(self.image.ref)
+
+   @property
+   def manifest_path(self):
+      if (str(self.image.ref) in manifests_internal):
+         return "[internal library]"
+      else:
+         if (ch.arch == "yolo" or self.architectures is None):
+            digest = None
+         else:
+            digest = self.architectures[ch.arch]
+         return ch.storage.manifest_for_download(self.image.ref, digest)
+
+   def done(self):
+      self.registry.close()
+
+   def download(self):
+      "Download image metadata and layers and put them in the download cache."
+      # Spec: https://docs.docker.com/registry/spec/manifest-v2-2/
+      ch.VERBOSE("downloading image: %s" % self.image)
+      have_skinny = False
+      try:
+         # fat manifest
+         if (ch.arch != "yolo"):
+            try:
+               self.fatman_load()
+               if (not self.architectures.in_warn(ch.arch)):
+                  ch.FATAL("requested arch unavailable: %s" % ch.arch,
+                           ("available: %s"
+                            % " ".join(sorted(self.architectures.keys()))))
+            except ch.No_Fatman_Error:
+               # currently, this error is only raised if we’ve downloaded the
+               # skinny manifest.
+               have_skinny = True
+               if (ch.arch == "amd64"):
+                  # We’re guessing that enough arch-unaware images are amd64 to
+                  # barge ahead if requested architecture is amd64.
+                  ch.arch = "yolo"
+                  ch.WARNING("image is architecture-unaware")
+                  ch.WARNING("requested arch is amd64; using --arch=yolo")
+               else:
+                  ch.FATAL("image is architecture-unaware",
+                           "consider --arch=yolo")
+         # manifest
+         self.manifest_load(have_skinny)
+      except ch.Image_Unavailable_Error:
+         if (ch.user() == "qwofford"):
+            h = "Quincy, use --auth!!"
+         else:
+            h = "if your registry needs authentication, use --auth"
+         ch.FATAL("unauthorized or not in registry: %s" % self.registry.ref, h)
+      # config
+      ch.VERBOSE("config path: %s" % self.config_path)
+      if (self.config_path is not None):
+         if (os.path.exists(self.config_path) and ch.dlcache_p):
+            ch.INFO("config: using existing file")
+         else:
+            self.registry.blob_to_file(self.config_hash, self.config_path,
+                                       "config: downloading")
+      # layers
+      for (i, lh) in enumerate(self.layer_hashes, start=1):
+         path = self.layer_path(lh)
+         ch.VERBOSE("layer path: %s" % path)
+         msg = "layer %d/%d: %s" % (i, len(self.layer_hashes), lh[:7])
+         if (os.path.exists(path) and ch.dlcache_p):
+            ch.INFO("%s: using existing file" % msg)
+         else:
+            self.registry.blob_to_file(lh, path, "%s: downloading" % msg)
+      # done
+      self.registry.close()
+
+   def error_decode(self, data):
+      """Decode first error message in registry error blob and return a tuple
+         (code, message)."""
+      try:
+         code = data["errors"][0]["code"]
+         msg = data["errors"][0]["message"]
+      except (IndexError, KeyError):
+         ch.FATAL("malformed error data", "yes, this is ironic")
+      return (code, msg)
+
+   def fatman_load(self):
+      """Download the fat manifest and load it. If the image has a fat manifest
+         populate self.architectures; this may be an empty dictionary if no
+         valid architectures were found.
+
+         Raises:
+
+           * Image_Unavailable_Error if the image does not exist or we are not
+             authorized to have it.
+
+           * No_Fatman_Error if the image exists but has no fat manifest,
+             i.e., is architecture-unaware. In this case self.architectures is
+             set to None."""
+      self.architectures = None
+      if (str(self.src_ref) in manifests_internal):
+         # cheat; internal manifest library matches every architecture
+         self.architectures = ch.Arch_Dict({ ch.arch_host: None })
+         # Assume that image has no digest. This is a kludge, but it makes my
+         # solution to issue #1365 work so ¯\_(ツ)_/¯
+         self.digests[ch.arch_host] = "no digest"
+         return
+      # raises Image_Unavailable_Error if needed
+      self.registry.fatman_to_file(self.fatman_path,
+                                   "manifest list: downloading")
+      fm = self.fatman_path.json_from_file("fat manifest")
+      if ("layers" in fm or "fsLayers" in fm):
+         # Check for skinny manifest. If not present, create a symlink to the
+         # “fat manifest” with the conventional name for a skinny manifest.
+         # This works because the file we just saved as the “fat manifest” is
+         # actually a misleadingly named skinny manifest. Link is relative to
+         # avoid embedding the storage directory path within the storage
+         # directory (see PR #1657).
+         if (not self.manifest_path.exists()):
+            self.manifest_path.symlink_to(self.fatman_path.name)
+         raise ch.No_Fatman_Error()
+      if ("errors" in fm):
+         # fm is an error blob.
+         (code, msg) = self.error_decode(fm)
+         if (code == "MANIFEST_UNKNOWN"):
+            ch.INFO("manifest list: no such image")
+            return
+         else:
+            ch.FATAL("manifest list: error: %s" % msg)
+      self.architectures = ch.Arch_Dict()
+      if ("manifests" not in fm):
+         ch.FATAL("manifest list has no key 'manifests'")
+      for m in fm["manifests"]:
+         try:
+            if (m["platform"]["os"] != "linux"):
+               continue
+            arch = m["platform"]["architecture"]
+            if ("variant" in m["platform"]):
+               arch = "%s/%s" % (arch, m["platform"]["variant"])
+            digest = m["digest"]
+         except KeyError:
+            ch.FATAL("manifest lists missing a required key")
+         if (arch in self.architectures):
+            ch.FATAL("manifest list: duplicate architecture: %s" % arch)
+         self.architectures[arch] = ch.digest_trim(digest)
+         self.digests[arch] = digest.split(":")[1]
+      if (len(self.architectures) == 0):
+         ch.WARNING("no valid architectures found")
+
+   def layer_path(self, layer_hash):
+      "Return the path to tarball for layer layer_hash."
+      return ch.storage.download_cache // (layer_hash + ".tar.gz")
+
+   def manifest_digest_by_arch(self):
+      "Return skinny manifest digest for target architecture."
+      fatman  = self.fat_manifest_path.json_from_file()
+      arch    = None
+      digest  = None
+      variant = None
+      try:
+         arch, variant = ch.arch.split("/", maxsplit=1)
+      except ValueError:
+         arch = ch.arch
+      if ("manifests" not in fatman):
+         ch.FATAL("manifest list has no manifests")
+      for k in fatman["manifests"]:
+         if (k.get('platform').get('os') != 'linux'):
+            continue
+         elif (    k.get('platform').get('architecture') == arch
+               and (   variant is None
+                    or k.get('platform').get('variant') == variant)):
+            digest = k.get('digest')
+      if (digest is None):
+         ch.FATAL("arch not found for image: %s" % arch,
+                  'try "ch-image list IMAGE_REF"')
+      return digest
+
+   def manifest_load(self, have_skinny=False):
+      """Download the manifest file, parse it, and set self.config_hash and
+         self.layer_hashes. If the image does not exist,
+         exit with error."""
+      def bad_key(key):
+         ch.FATAL("manifest: %s: no key: %s" % (self.manifest_path, key))
+      self.config_hash = None
+      self.layer_hashes = None
+      # obtain the manifest
+      try:
+         # internal manifest library, e.g. for “FROM scratch”
+         manifest = manifests_internal[str(self.src_ref)]
+         ch.INFO("manifest: using internal library")
+      except KeyError:
+         # download the file and parse it
+         if (ch.arch == "yolo" or self.architectures is None):
+            digest = None
+         else:
+            digest = self.architectures[ch.arch]
+         ch.DEBUG("manifest digest: %s" % digest)
+         if (not have_skinny):
+            self.registry.manifest_to_file(self.manifest_path,
+                                          "manifest: downloading",
+                                          digest=digest)
+         manifest = self.manifest_path.json_from_file("manifest")
+      # validate schema version
+      try:
+         version = manifest['schemaVersion']
+      except KeyError:
+         bad_key("schemaVersion")
+      if (version not in {1,2}):
+         ch.FATAL("unsupported manifest schema version: %s" % repr(version))
+      # load config hash
+      #
+      # FIXME: Manifest version 1 does not list a config blob. It does have
+      # things (plural) that look like a config at history/v1Compatibility as
+      # an embedded JSON string :P but I haven’t dug into it.
+      if (version == 1):
+         ch.VERBOSE("no config; manifest schema version 1")
+         self.config_hash = None
+      else:  # version == 2
+         try:
+            self.config_hash = manifest["config"]["digest"]
+            if (self.config_hash is not None):
+               self.config_hash = ch.digest_trim(self.config_hash)
+         except KeyError:
+            bad_key("config/digest")
+      # load layer hashes
+      if (version == 1):
+         key1 = "fsLayers"
+         key2 = "blobSum"
+      else:  # version == 2
+         key1 = "layers"
+         key2 = "digest"
+      if (key1 not in manifest):
+         bad_key(key1)
+      self.layer_hashes = list()
+      for i in manifest[key1]:
+         if (key2 not in i):
+            bad_key("%s/%s" % (key1, key2))
+         self.layer_hashes.append(ch.digest_trim(i[key2]))
+      if (version == 1):
+         self.layer_hashes.reverse()
+      # Remember State_ID input. We can’t rely on the manifest existing in
+      # serialized form (e.g. for internal manifests), so re-serialize.
+      self.sid_input = json.dumps(manifest, sort_keys=True)
+
+   def unpack(self, last_layer=None):
+      layer_paths = [self.layer_path(h) for h in self.layer_hashes]
+      bu.cache.delete(self.image, missing_ok=True)
+      self.image.unpack(layer_paths, last_layer)
+      self.image.metadata_replace(self.config_path)
+      # Check architecture we got. This is limited because image metadata does
+      # not store the variant. Move fast and break things, I guess.
+      arch_image = self.image.metadata["arch"] or "unknown"
+      arch_short = ch.arch.split("/")[0]
+      arch_host_short = ch.arch_host.split("/")[0]
+      if (arch_image != "unknown" and arch_image != arch_host_short):
+         host_mismatch = " (may not match host %s)" % ch.arch_host
+      else:
+         host_mismatch = ""
+      ch.INFO("image arch: %s%s" % (arch_image, host_mismatch))
+      if (ch.arch != "yolo" and arch_short != arch_image):
+         ch.WARNING("image architecture does not match requested: %s ≠ %s"
+                    % (ch.arch, arch_image))
+
+
+class Image_Pusher:
+
+   # Note; We use functions to create the blank config and manifest to to
+   # avoid copy/deepcopy complexity from just copying a default dict.
+
+   __slots__ = ("config",    # sequence of bytes
+                "dst_ref",   # destination of upload
+                "image",     # Image object we are uploading
+                "layers",    # list of (digest, .tar.gz path), lowest first
+                "manifest",  # sequence of bytes
+                "registry")  # destination registry
+
+   def __init__(self, image, dst_ref):
+      self.config = None
+      self.dst_ref = dst_ref
+      self.image = image
+      self.layers = None
+      self.manifest = None
+      self.registry = None
+
+   @classmethod
+   def config_new(class_):
+      "Return an empty config, ready to be filled in."
+      # FIXME: URL of relevant docs?
+      # FIXME: tidy blank/empty fields?
+      return { "architecture": ch.arch_host_get(),
+               "charliecloud_version": version.VERSION,
+               "comment": "pushed with Charliecloud",
+               "config": {},
+               "container_config": {},
+               "created": ch.now_utc_iso8601(),
+               "history": [],
+               "os": "linux",
+               "rootfs": { "diff_ids": [], "type": "layers" },
+               "weirdal": "yankovic" }
+
+   @classmethod
+   def manifest_new(class_):
+      "Return an empty manifest, ready to be filled in."
+      return { "schemaVersion": 2,
+               "mediaType": TYPES_MANIFEST["docker2"],
+               "config": { "mediaType": TYPE_CONFIG,
+                           "size": None,
+                           "digest": None },
+               "layers": [],
+               "weirdal": "yankovic" }
+
+   def cleanup(self):
+      ch.INFO("cleaning up")
+      # Delete the tarballs since we can’t yet cache them.
+      for (_, tar_c) in self.layers:
+         ch.VERBOSE("deleting tarball: %s" % tar_c)
+         tar_c.unlink()
+
+   def prepare(self):
+      """Prepare self.image for pushing to self.dst_ref. Return tuple: (list
+         of gzipped layer tarball paths, config as a sequence of bytes,
+         manifest as a sequence of bytes).
+
+         There is not currently any support for re-using any previously
+         prepared files already in the upload cache, because we don’t yet have
+         a way to know if these have changed until they are already build."""
+      # Initializing an HTTP instance for the registry and doing a 'GET'
+      # request right out the gate ensures the user needs to authenticate
+      # before we prepare the image for upload (#1426).
+      self.registry = HTTP(self.dst_ref)
+      self.registry.request("GET", self.registry._url_base)
+      tars_uc = self.image.tarballs_write(ch.storage.upload_cache)
+      tars_c = list()
+      config = self.config_new()
+      manifest = self.manifest_new()
+      # Prepare layers.
+      for (i, tar_uc) in enumerate(tars_uc, start=1):
+         ch.INFO("layer %d/%d: preparing" % (i, len(tars_uc)))
+         path_uc = ch.storage.upload_cache // tar_uc
+         hash_uc = path_uc.file_hash()
+         config["rootfs"]["diff_ids"].append("sha256:" + hash_uc)
+         size_uc = path_uc.file_size()
+         path_c = path_uc.file_gzip(["-9", "--no-name"])
+         tar_c = path_c.name
+         hash_c = path_c.file_hash()
+         size_c = path_c.file_size()
+         tars_c.append((hash_c, path_c))
+         manifest["layers"].append({ "mediaType": TYPE_LAYER,
+                                     "size": size_c,
+                                     "digest": "sha256:" + hash_c })
+      # Prepare metadata.
+      ch.INFO("preparing metadata")
+      self.image.metadata_load()
+      # Environment. Note that this is *not* a dictionary for some reason but
+      # a list of name/value pairs separated by equals [1], with no quoting.
+      #
+      # [1]: https://github.com/opencontainers/image-spec/blob/main/config.md
+      config['config']['Env'] = ["%s=%s" % (k, v)
+                                 for k, v
+                                 in self.image.metadata.get("env", {}).items()]
+      # History. Some registries, e.g., Quay, use history metadata for simple
+      # sanity checks. For example, when an image’s number of "empty_layer"
+      # history entries doesn’t match the number of layers being uploaded,
+      # Quay will reject the image upload.
+      #
+      # This type of error checking is odd as the empty_layer key is optional
+      # (https://github.com/opencontainers/image-spec/blob/main/config.md).
+      #
+      # Thus, to push images built (or pulled) with Charliecloud we ensure the
+      # the total number of non-empty layers always totals one (1). To do this
+      # we iterate over the history entries backward searching for the first
+      # non-empty entry and preserve it; all others are set to empty.
+      hist = self.image.metadata["history"]
+      non_empty_winner = None
+      for i in range(len(hist) - 1, -1, -1):
+         if (   "empty_layer" not in hist[i].keys()
+             or (    "empty_layer" in hist[i].keys()
+                 and not hist[i]["empty_layer"])):
+            non_empty_winner = i
+            break
+      assert(non_empty_winner is not None)
+      for i in range(len(hist) - 1):
+         if (i != non_empty_winner):
+            hist[i]["empty_layer"] = True
+      config["history"] = hist
+      # Pack it up to go.
+      config_bytes = json.dumps(config, indent=2).encode("UTF-8")
+      config_hash = ch.bytes_hash(config_bytes)
+      manifest["config"]["size"] = len(config_bytes)
+      manifest["config"]["digest"] = "sha256:" + config_hash
+      ch.DEBUG("config: %s\n%s" % (config_hash, config_bytes.decode("UTF-8")))
+      manifest_bytes = json.dumps(manifest, indent=2).encode("UTF-8")
+      ch.DEBUG("manifest:\n%s" % manifest_bytes.decode("UTF-8"))
+      # Store for the next steps.
+      self.layers = tars_c
+      self.config = config_bytes
+      self.manifest = manifest_bytes
+
+   def push(self):
+      self.prepare()
+      self.upload()
+      self.cleanup()
+
+   def upload(self):
+      ch.INFO("starting upload")
+      for (i, (digest, tarball)) in enumerate(self.layers, start=1):
+         self.registry.layer_from_file(digest, tarball,
+                                 "layer %d/%d: " % (i, len(self.layers)))
+      self.registry.config_upload(self.config)
+      self.registry.manifest_upload(self.manifest)
+      self.registry.close()

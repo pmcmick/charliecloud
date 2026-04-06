@@ -260,7 +260,7 @@ _image_build_opts="-b --bind --build-arg -f --file --force
 _image_modify_opts="-c -S --shell"
 
 _image_common_opts="-a --arch --always-download --auth --break
-                    --cache --cache-large --dependencies -h --help
+                    --cache --cache-large -h --help
                     --no-cache --no-lock --no-xattrs --profile
                     --rebuild --password-many -q --quiet -s --storage
                     --tls-no-verify -v --verbose --version --xattrs"

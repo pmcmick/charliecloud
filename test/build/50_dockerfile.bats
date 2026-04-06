@@ -125,7 +125,7 @@ EOF
     echo "$output"
     [[ $status -eq 0 ]]
     output_expected=$(cat <<'EOF'
-warning: not yet supported, ignored: issue #777: .dockerignore file
+warning: not yet supported, ignored: .dockerignore (issue #777)
   1. FROM alpine:3.17
 copying image ...
   4. RUN.S true 
@@ -162,7 +162,7 @@ grown in 16 instructions: tmpimg
 build slow? consider enabling the build cache
 hint: https://hpc.github.io/charliecloud/command-usage.html#build-cache
 warning: reprinting 1 warning(s)
-warning: not yet supported, ignored: issue #777: .dockerignore file
+warning: not yet supported, ignored: .dockerignore (issue #777)
 EOF
 )
     diff -u <(echo "$output_expected") <(echo "$output")
@@ -302,10 +302,10 @@ FROM alpine:3.17
 EOF
     echo "$output"
     [[ $status -eq 0 ]]
-    [[ $output = *'warning: not yet supported, ignored: issue #777: .dockerignore file'* ]]
+    [[ $output = *'warning: not yet supported, ignored: .dockerignore (issue #777)'* ]]
 
     # URL (Git repo) contexts
-    run ch-image build -t not-yet-supported -f - \
+    run ch-image build -t tmpimg -f - \
         git@github.com:hpc/charliecloud.git <<'EOF'
 FROM alpine:3.17
 EOF

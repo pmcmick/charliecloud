@@ -85,7 +85,7 @@ _NEWLINES: ( _WSH? "\n" )+        // sequence of newlines (see #2008)
 # worktrees.) We deliberately do not call it “.git” because that makes it
 # hidden, but also more importantly it confuses Git into thinking /ch is a
 # different Git repo.
-GIT_DIR = ch.Path("ch/git")
+GIT_DIR = fs.Path("ch/git")
 
 # Dockerfile grammar. Note image references are not parsed during Dockerfile
 # parsing.

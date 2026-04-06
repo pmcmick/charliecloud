@@ -131,7 +131,8 @@ RSYNC /basic1/file-basic1 /dst/new/
 # multiple files
 RSYNC /basic1/file-basic1 /basic2/file-basic2 /dst/newB
 EOF
-    ch-image build --rebuild -f "$ch_tmpimg_df" "$context"
+    ch-image build -vv --rebuild -f "$ch_tmpimg_df" "$context"
+    echo "$dst"
     ls_dump "$dst" files
     run ls_ "$dst"
     echo "$output"

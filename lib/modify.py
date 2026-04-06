@@ -1,237 +1,242 @@
-# implementation of ch-image modify
+# Implementation of “ch-image modify”.
 
-import enum
 import os
-import subprocess
 import sys
 import tempfile
 import uuid
 
 import charliecloud as ch
-import build
 import build_cache as bu
-import force
+import cli
+import filesystem as fs
 import image as im
 import irtree
 
 lark = im.lark
 
-class Modify_Mode(enum.Enum):
-   COMMAND_SEQ = "commands"
-   INTERACTIVE = "interactive"
-   SCRIPT = "script"
 
-def main(cli_):
-   # In this file, “cli” is used as a global variable
-   global cli
-   cli = cli_
+class Modify_CLI(cli.Build_CLI):
+   name = "modify"
+   doc = "Build new image with shell commands."
+   __slots__ = ("dst_image",     # destination image object
+                "main_dynamic",  # main method corresponding to selected mode
+                "src_image", )   # source image object
+   flag_groups = {
+      None: {
+         "c":
+            dict(metavar="CMD", dest="commands",
+                 action="append", default=list(),
+                 h="run CMD as though specified by RUN; can be repeated"),
+         ("i", "interactive"):
+            dict(action="store_true",
+                 h="use interactive mode, even if stdin is not a TTY"),
+         ("S", "shell"):
+            dict(metavar="shell", default="/bin/sh",
+                 h="use SHELL instead of the default /bin/sh"),
+         "SRC":
+            dict(dest="src_name",
+                 h="image to modify"),
+         "DST":
+            dict(dest="dst_name",
+                 h="name of resulting modified image"),
+         "SCRIPT":
+            dict(nargs="?",
+                 h="(host) path of shell script to run inside image"),
+      }
+   }
+   flag_groups.update(cli.Build_CLI.flag_groups)
 
-   # CLI opts that “build.py” expects, but that don’t make sense in the context
-   # of “modify”. We set “parse_only” to “False” because we don’t do any
-   # parsing, and “context” to the root of the filesystem to ensure that
-   # necessary files (e.g. the modify script) will always be somewhere in the
-   # context dir.
-   cli.parse_only = False
-   cli.context = os.path.abspath(os.sep)
+   def irtree_from_commands(self):
+      """Return a parse tree corresponding to a set of “ch-image modify”
+         commands, as though the commands had been specified in a Dockerfile.
+         Note that because “ch-image modify” simply executes one or more
+         commands inside a container, the only Dockerfile instructions we need
+         to consider are “FROM” and “RUN”. E.g. for the command line
 
-   build.cli_process_common(cli)
+            $ ch-image modify -c 'echo foo' -c 'echo bar' -- foo foo2
 
-   commands = []
-   # “Flatten” commands array
-   for c in cli.c:
-      commands += c
-   src_image = im.Image(im.Reference(cli.image_ref))
-   out_image = im.Image(im.Reference(cli.out_image))
-   if (not src_image.unpack_exist_p):
-      ch.FATAL("not in storage: %s" % src_image.ref)
-   if (cli.out_image == cli.image_ref):
-      ch.FATAL("output must be different from source image (%s)" % cli.image_ref)
-   if (cli.script is not None):
-      if (not ch.Path(cli.script).exists):
-         ch.FATAL("%s: no such file" % cli.script)
+         this function produces the following parse tree:
 
-   # This kludge is necessary because cli is a global variable, with cli.tag
-   # assumed present elsewhere in the file. Here, cli.tag represents the
-   # destination image.
-   cli.tag = str(out_image)
+            start
+               dockerfile
+                  from_
+                     image_ref
+                        IMAGE_REF foo
+                  run
+                     run_shell
+                        LINE_CHUNK echo foo
+                  run
+                     run_shell
+                        LINE_CHUNK echo bar"""
+      # Children of dockerfile tree
+      st = list()
+      # Metadata attribute. We use this attribute in the “_pretty” method for
+      # our “Tree” class. Constructing a tree without specifying a “Meta”
+      # instance that has been given a “line” value will result in the
+      # attribute not being present, which causes an error when we try to
+      # access that attribute. Here we give the attribute a debug value of -1
+      # to avoid said errors.
+      meta = lark.tree.Meta()
+      meta.line = -1
+      meta.column = -1
+      st.append(im.Tree(lark.Token('RULE', 'from_'),
+                        [im.Tree(lark.Token('RULE', 'image_ref'),
+                                 [lark.Token('IMAGE_REF', str(self.src_image))],
+                                 meta)],
+                        meta))
+      if (self.c.shell is not None):
+         st.append(im.Tree(lark.Token('RULE', 'shell'),
+                          [lark.Token('STRING_QUOTED', '"%s"' % self.c.shell),
+                           lark.Token('STRING_QUOTED', '"-c"')], meta))
+      for cmd in self.c.commands:
+         st.append(im.Tree(lark.Token('RULE', 'run'),
+                           [im.Tree(lark.Token('RULE', 'run_shell'),
+                                    [lark.Token('LINE_CHUNK', cmd)], meta)],
+                           meta))
+      return im.Tree(lark.Token('RULE', 'start'),
+                     [im.Tree(lark.Token('RULE','dockerfile'),
+                              st, meta)], meta)
 
-   # Determine modify mode based on what is present in command line
-   if (commands != []):
-      if (cli.interactive):
-         ch.FATAL("incompatible opts: “-c”, “-i”")
-      if (cli.script is not None):
-         ch.FATAL("script mode incompatible with command mode")
-      mode = Modify_Mode.COMMAND_SEQ
-   elif (cli.script is not None):
-      if (cli.interactive):
-         ch.FATAL("script mode incompatible with interactive mode")
-      mode = Modify_Mode.SCRIPT
-   elif (sys.stdin.isatty() or (cli.interactive)):
-      mode = Modify_Mode.INTERACTIVE
-   else:
-      # Write stdin to tempfile, copy tempfile into container as a script, run
-      # script.
-      stdin = sys.stdin.read()
-      if (stdin == ''):
-         ch.FATAL("modify mode unclear")
+   def irtree_from_script(self):
+      """Temporary(?) analog of “modify_tree_make” for the non-interactive
+         version of “modify” using a script. For the command line:
 
-      tmp = tempfile.NamedTemporaryFile()
-      with open(tmp.name, 'w') as fd:
-         fd.write(stdin)
+            $ ch-image modify foo foo2 /path/to/script
 
-      cli.script = tmp.name
+         this function produces the following parse tree
 
-      mode = Modify_Mode.SCRIPT
+            start
+               dockerfile
+                  from_
+                     image_ref
+                        IMAGE_REF foo
+                  copy
+                     copy_shell
+                        WORD /path/to/script WORD /ch/script.sh
+                  run
+                     run_shell
+                        LINE_CHUNK /bin/sh /ch/script.sh"""
+      # Children of dockerfile tree
+      st = []
+      # Metadata attribute. We use this attribute in the “_pretty” method for
+      # our “Tree” class. Constructing a tree without specifying a “Meta”
+      # instance that has been given a “line” value will result in the
+      # attribute not being present, which causes an error when we try to
+      # access that attribute. Here we give the attribute a debug value of -1
+      # to avoid said errors.
+      meta = lark.tree.Meta()
+      meta.line = -1
+      meta.column = -1
+      st.append(im.Tree(lark.Token('RULE', 'from_'),
+                        [im.Tree(lark.Token('RULE', 'image_ref'),
+                                 [lark.Token('IMAGE_REF', str(self.src_image))],
+                                  meta)],
+                        meta))
+      st.append(im.Tree(lark.Token('RULE', 'copy'),
+                        [im.Tree(lark.Token('RULE', 'copy_shell'),
+                           [lark.Token('WORD', self.c.script),
+                            lark.Token('WORD', '/ch/script.sh')], meta)],
+                        meta))
+      # FIXME: Add error handling if “cli.shell” doesn’t exist (issue #1913).
+      st.append(
+         im.Tree(lark.Token('RULE', 'run'),
+                 [im.Tree(lark.Token('RULE', 'run_shell'),
+                          [lark.Token('LINE_CHUNK',
+                                      '%s /ch/script.sh' % self.c.shell)],
+                           meta)], meta))
+      return im.Tree(lark.Token('RULE', 'start'),
+                     [im.Tree(lark.Token('RULE','dockerfile'), st, meta)], meta)
 
-   ch.VERBOSE("modify shell: %s" % cli.shell)
-   ch.VERBOSE("modify mode: %s" % mode.value)
+   def main_commands(self):
+      self.main_irtree(self.irtree_from_commands())
 
-   if (mode == Modify_Mode.INTERACTIVE):
-      # Interactive case
-
+   def main_interactive(self):
       # Generate “fake” SID for build cache. We do this because we can’t
       # compute an SID, but we still want to make sure that it’s unique enough
       # that we’re unlikely to run into a collision.
       fake_sid = uuid.uuid4()
-      out_image.unpack_clear()
-      out_image.copy_unpacked(src_image)
-      bu.cache.worktree_adopt(out_image, src_image.ref.for_path)
-      bu.cache.ready(out_image)
-      bu.cache.branch_nocheckout(src_image.ref, out_image.ref)
+      # Set up the images.
+      self.dst_image.unpack_clear()
+      self.dst_image.copy_unpacked(self.src_image)
+      bu.cache.worktree_adopt(self.dst_image, self.src_image.ref.for_path)
+      bu.cache.ready(self.dst_image)
+      bu.cache.branch_nocheckout(self.src_image.ref, self.dst_image.ref)
+      # Run an interactive shell.
       cp = ch.cmd_simple(  [ch.CH_BIN + "/ch-run", "--unsafe", "-w"]
-                         + sum([["-b", i] for i in cli.bind], [])
-                         + [str(out_image.ref), "--", cli.shell])
-      try:
-         xt = ch.Run_Exit(cp.returncode)
-         if (xt == ch.Run_Exit.OK):
-            pass
-         elif (xt == ch.Run_Exit.ERR_CMD):
-            ch.FATAL("can’t run shell: %s" % cli.shell)
-         else:
-            raise ValueError()  # YOLO
-      except ValueError:
+                         + sum([["-b", i] for i in self.c.bind], [])
+                         + [str(self.dst_image.ref), "--", self.c.shell])
+      xt = ch.Run_Exit(cp.returncode)
+      if (xt == ch.Run_Exit.ERR_CMD):
+         ch.FATAL("can’t run shell: %s" % self.c.shell)
+      elif (xt != ch.Run_Exit.OK):
          ch.WARNING("interactive session exited with %d; committing anyway"
                     % cp.returncode)
+      # Clean up and commit.
       ch.VERBOSE("using SID %s" % fake_sid)
-      # FIXME: metadata history stuff? See misc.import_.
-      if (out_image.metadata["history"] == []):
-         out_image.metadata["history"].append({ "empty_layer": False,
-                                                "command":     "ch-image import"})
-      out_image.metadata_save()
-      bu.cache.commit(out_image.unpack_path, fake_sid, "MODIFY interactive", [])
-   else:
-      # non-interactive case
-      if (mode == Modify_Mode.SCRIPT):
-         # script specified
-         tree = modify_tree_make_script(src_image.ref, cli.script)
-      elif (mode == Modify_Mode.COMMAND_SEQ):
-         # “-c” specified
-         tree = modify_tree_make(src_image.ref, commands)
-      else:
-         assert False, "unreachable code reached"
+      if (self.dst_image.metadata["history"] == []):
+         self.dst_image.metadata["history"].append(
+            { "empty_layer": False,
+              "command":     "ch-image import"})
+      self.dst_image.metadata_save()
+      bu.cache.commit(self.dst_image.unpack_path,
+                      fake_sid, "MODIFY interactive", [])
 
+   def main_irtree(self, tree):
       ch.VERBOSE(tree.pretty()[:-1])  # rm trailing newline
+      irtree.parse_tree_traverse(tree, self.c)
 
-      image_ct = sum(1 for i in tree.children_("from_"))
+   def main_real(self):
+      self.main_dynamic()
 
-      irtree.parse_tree_traverse(tree, image_ct, cli)
+   def main_script(self):
+      self.main_irtree(self.irtree_from_script())
 
-def modify_tree_make(src_img, cmds):
-   """Construct a parse tree corresponding to a set of “ch-image modify”
-      commands, as though the commands had been specified in a Dockerfile. Note
-      that because “ch-image modify” simply executes one or more commands inside
-      a container, the only Dockerfile instructions we need to consider are
-      “FROM” and “RUN”. E.g. for the command line
+   def main_stdin(self):
+      # The basic approach here is that we write stdin to a file and then
+      # pretend we got that as SCRIPT argument. FIXME: Perhaps better to just
+      # feed it to the shell’s stdin directly but this works.
+      text = ch.ossafe("can’t read standard input", sys.stdin.read)
+      if (len(text) == 0):
+         ch.FATAL("expected a script on stdin but it was empty")
+      fp = tempfile.NamedTemporaryFile(delete=False)
+      p = fs.Path(fp.name)
+      p.file_write(text)
+      ch.close_(fp)
+      self.c.script = p
+      self.main_script()
+      p.unlink()
 
-         $ ch-image modify -c 'echo foo' -c 'echo bar' -- foo foo2
+   def validate_main(self):
+      # Source and destination image objects.
+      self.src_image = im.Image(im.Reference(self.c.src_name))
+      self.dst_image = im.Image(im.Reference(self.c.dst_name))
+      if (not self.src_image.unpack_exist_p):
+         ch.FATAL("base image not found: %s" % self.src_image.ref)
+      super().validate_main()
 
-      this function produces the following parse tree
-
-         start
-            dockerfile
-               from_
-                  image_ref
-                     IMAGE_REF foo
-               run
-                  run_shell
-                     LINE_CHUNK echo foo
-               run
-                  run_shell
-                     LINE_CHUNK echo bar
-      """
-   # Children of dockerfile tree
-   df_children = []
-   # Metadata attribute. We use this attribute in the “_pretty” method for our
-   # “Tree” class. Constructing a tree without specifying a “Meta” instance that
-   # has been given a “line” value will result in the attribute not being present,
-   # which causes an error when we try to access that attribute. Here we give the
-   # attribute a debug value of -1 to avoid said errors.
-   meta = lark.tree.Meta()
-   meta.line = -1
-   meta.column = -1
-   df_children.append(im.Tree(lark.Token('RULE', 'from_'),
-                      [im.Tree(lark.Token('RULE', 'image_ref'),
-                        [lark.Token('IMAGE_REF', str(src_img))],
-                        meta)
-                      ], meta))
-   if (cli.shell is not None):
-      df_children.append(im.Tree(lark.Token('RULE', 'shell'),
-                         [lark.Token('STRING_QUOTED', '"%s"' % cli.shell),
-                          lark.Token('STRING_QUOTED', '"-c"')
-                         ],meta))
-   for cmd in cmds:
-      df_children.append(im.Tree(lark.Token('RULE', 'run'),
-                         [im.Tree(lark.Token('RULE', 'run_shell'),
-                           [lark.Token('LINE_CHUNK', cmd)],
-                           meta)
-                         ], meta))
-   return im.Tree(lark.Token('RULE', 'start'), [im.Tree(lark.Token('RULE','dockerfile'), df_children, meta)], meta)
-
-def modify_tree_make_script(src_img, path):
-   """Temporary(?) analog of “modify_tree_make” for the non-interactive version
-      of “modify” using a script. For the command line:
-
-         $ ch-image modify foo foo2 /path/to/script
-
-      this function produces the following parse tree
-
-         start
-            dockerfile
-               from_
-                  image_ref
-                     IMAGE_REF foo
-               copy
-                  copy_shell
-                     WORD /path/to/script WORD /ch/script.sh
-               run
-                  run_shell
-                     LINE_CHUNK /bin/sh /ch/script.sh
-      """
-   # Children of dockerfile tree
-   df_children = []
-   # Metadata attribute. We use this attribute in the “_pretty” method for our
-   # “Tree” class. Constructing a tree without specifying a “Meta” instance that
-   # has been given a “line” value will result in the attribute not being present,
-   # which causes an error when we try to access that attribute. Here we give the
-   # attribute a debug value of -1 to avoid said errors.
-   meta = lark.tree.Meta()
-   meta.line = -1
-   meta.column = -1
-   df_children.append(im.Tree(lark.Token('RULE', 'from_'),
-                      [im.Tree(lark.Token('RULE', 'image_ref'),
-                        [lark.Token('IMAGE_REF', str(src_img))],
-                        meta)
-                      ], meta))
-   df_children.append(im.Tree(lark.Token('RULE', 'copy'),
-                      [im.Tree(lark.Token('RULE', 'copy_shell'),
-                        [lark.Token('WORD', path),
-                         lark.Token('WORD', '/ch/script.sh')
-                        ], meta)
-                      ],meta))
-   # FIXME: Add error handling if “cli.shell” doesn’t exist (issue #1913).
-   df_children.append(im.Tree(lark.Token('RULE', 'run'),
-                      [im.Tree(lark.Token('RULE', 'run_shell'),
-                        [lark.Token('LINE_CHUNK', '%s /ch/script.sh' % cli.shell)],
-                        meta)
-                      ], meta))
-   return im.Tree(lark.Token('RULE', 'start'), [im.Tree(lark.Token('RULE','dockerfile'), df_children, meta)], meta)
+   def validate_parse(self):
+      # “modify” doesn’t really have a context directory. Use the filesystem
+      # root so we can access necessary files (e.g., the modify script).
+      self.c.context = "/"
+      # Can’t modify an image into itself.
+      if (self.c.src_name == self.c.dst_name):
+         ch.FATAL("destination must be different from source image")
+      # Figure out the mode.
+      if (len(self.c.commands) > 0):
+         if (self.c.interactive):
+            ch.FATAL("-c is incompatible with -i")
+         if (self.c.script):
+            ch.FATAL("SCRIPT is incompatible with -c")
+         self.main_dynamic = self.main_commands
+      elif (self.c.script):
+         if (self.c.interactive):
+            ch.FATAL("SCRIPT is incompatible with -i")
+         self.main_dynamic = self.main_script
+      elif (sys.stdin.isatty() or self.c.interactive):
+         self.main_dynamic = self.main_interactive
+      else:
+         self.main_dynamic = self.main_stdin
+      # Done.
+      ch.VERBOSE("modify shell: %s" % self.c.shell)
+      ch.VERBOSE("modify mode: %s" % self.main_dynamic.__name__)
+      super().validate_parse()

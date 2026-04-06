@@ -1277,7 +1277,7 @@ EOF
     umask 0027
 
     # Build it. Every instruction does a quick restore, so this validates that
-    # works, aside from mtime and atime which are expected to vary. Note that
+    # it works, aside from mtime and atime which are expected to vary.
     # “--force=none” is necessary because the dockerfile includes a call to
     # mkfifo(1), which uses the system call mknod(2), which is intercepted by
     # our seccomp(2) filter (see also: #1646).

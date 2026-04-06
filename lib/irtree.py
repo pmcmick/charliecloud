@@ -22,8 +22,8 @@ import image as im
 # ARG values that are set before FROM.
 argfrom = {}
 
-# Namespace from command line arguments. FIXME: be more tidy about this ...
-cli = None
+# Namespace from command line arguments. FIXME (#2099): should not be a global.
+conf = None
 
 # --force injector object (initialized to something meaningful during FROM).
 forcer = None
@@ -35,7 +35,8 @@ forcer = None
 images = dict()
 
 # Number of stages. This is obtained by counting FROM instructions in the
-# parse tree, so we can use it for error checking.
+# parse tree, so we can use it for error checking. FIXME (#2099): This should
+# not be a global?
 image_ct = None
 
 ## Imports not in standard library ##
@@ -122,11 +123,23 @@ class Main_Loop(lark.Visitor):
 # in the same order as how `pretty()` prints the tree [2].
 # [1] https://github.com/lark-parser/lark/blob/445c8d4/lark/visitors.py#L211
 # [2] https://lark-parser.readthedocs.io/en/latest/classes.html#lark.Tree.iter_subtrees_topdown\
-def parse_tree_traverse(tree, image_ct_, cli_):
+def parse_tree_traverse(tree, conf_):
+   # Set the globals that should not be globals.
    global image_ct
-   global cli
-   image_ct = image_ct_
-   cli = cli_
+   image_ct = 0
+   global conf
+   conf = conf_
+
+   # Count the FROM instructions and also some error checking.
+   for i in tree.children_("from_"):
+      image_ct += 1
+      # This validates only text (i.e., ARG processing can cause a collision
+      # once the variables are substituted), but it lets us fail fast. There
+      # is probably opportunity for false positives as well but those seem
+      # very obscure.
+      base_text = i.child_terminals_cat("image_ref", "IMAGE_REF")
+      if (base_text == conf.dst_name):
+         ch.FATAL("base image same as output image (line %d)" % i.meta.line)
 
    ml = Main_Loop()
    # Use top-down traversal to visit instruction nodes in order.
@@ -137,16 +150,16 @@ def parse_tree_traverse(tree, image_ct_, cli_):
       ml.inst_prev.ready()
 
    # Check that all build arguments were consumed.
-   if (len(cli.build_arg) != 0):
-      ch.FATAL("--build-arg: not consumed: " + " ".join(cli.build_arg.keys()))
+   if (len(conf.build_arg) != 0):
+      ch.FATAL("--build-arg: not consumed: " + " ".join(conf.build_arg.keys()))
 
    # Print summary & we’re done.
    if (ml.instruction_total_ct == 0):
-      ch.FATAL("no instructions found: %s" % cli.file)
+      ch.FATAL("no instructions found: %s" % conf.file)
    assert (ml.inst_prev.image_i + 1 == image_ct)  # should’ve errored already
-   if ((cli.force != ch.Force_Mode.NONE) and ml.miss_ct != 0):
+   if ((conf.force != ch.Force_Mode.NONE) and ml.miss_ct != 0):
       ch.INFO("--force=%s: modified %d RUN instructions"
-              % (cli.force.value, forcer.run_modified_ct))
+              % (conf.force.value, forcer.run_modified_ct))
 
    ch.INFO("grown in %d instructions: %s"
            % (ml.instruction_total_ct, ml.inst_prev.image))
@@ -171,6 +184,7 @@ def unescape(sl):
       sl = '"%s"' % sl
    assert (len(sl) >= 2 and sl[0] == '"' and sl[-1] == '"' and sl[-2:] != '\\"')
    return ast.literal_eval(sl)
+
 
 ## Supporting classes ##
 
@@ -323,7 +337,7 @@ class Instruction(abc.ABC):
    def checkout_for_build(self, base_image=None):
       self.parent.checkout(base_image)
       global forcer
-      forcer = force.new(self.image.unpack_path, cli.force, cli.force_cmd)
+      forcer = force.new(self.image.unpack_path, conf.force, conf.force_cmd)
 
    def commit(self):
       path = self.image.unpack_path
@@ -451,13 +465,14 @@ class Copy(Instruction):
       """Set self.srcs from self.srcs_raw with environment variables and globs
          expanded, absolute paths with appropriate base, and validate that
          they are within the sources base."""
-      if (cli.context == "-" and self.from_ is None):
+      if (conf.context == "-" and self.from_ is None):
          ch.FATAL("no context because “-” given")
       if (len(self.srcs_raw) < 1):
          ch.FATAL("source or destination missing")
       self.srcs_base_set()
       self.srcs = list()
-      for src in (ch.variables_sub(i, self.env_build) for i in self.srcs_raw):
+      for src in (    ch.variables_sub(str(i), self.env_build)
+                  for i in self.srcs_raw):
          # glob can’t take Path
          matches = sorted(fs.Path(i)
                           for i in glob.glob("%s/%s" % (self.srcs_base, src)))
@@ -480,7 +495,7 @@ class Copy(Instruction):
    def srcs_base_set(self):
       "Set self.srcs_base according to context and --from."
       if (self.from_ is None):
-         self.srcs_base = cli.context
+         self.srcs_base = conf.context
       else:
          if (self.from_ == self.image_i or self.from_ == self.image_alias):
             ch.FATAL("--from: stage %s is the current stage" % self.from_)
@@ -561,9 +576,9 @@ class Arg(Instruction):
       super().__init__(*args)
       self.commit_files.add(fs.Path("ch/metadata.json"))
       self.key = self.tree.terminal("WORD", 0)
-      if (self.key in cli.build_arg):
-         self.value = cli.build_arg[self.key]
-         del cli.build_arg[self.key]
+      if (self.key in conf.build_arg):
+         self.value = conf.build_arg[self.key]
+         del conf.build_arg[self.key]
       else:
          self.value = self.value_default()
 
@@ -617,9 +632,9 @@ class Arg_First(Instruction_No_Image):
    def __init__(self, *args):
       super().__init__(*args)
       self.key = self.tree.terminal("WORD", 0)
-      if (self.key in cli.build_arg):
-         self.value = cli.build_arg[self.key]
-         del cli.build_arg[self.key]
+      if (self.key in conf.build_arg):
+         self.value = conf.build_arg[self.key]
+         del conf.build_arg[self.key]
       else:
          self.value = self.value_default()
 
@@ -1009,27 +1024,27 @@ class From__G(Instruction):
       self.image_i += 1
       self.image_alias = self.alias
       if (self.image_i == image_ct - 1):
-         # Last image; use tag unchanged.
-         tag = cli.tag
+         # Last image; use destination name unchanged.
+         dst_name = conf.dst_name
       elif (self.image_i > image_ct - 1):
          # Too many images!
          ch.FATAL("expected %d stages but found at least %d"
                   % (image_ct, self.image_i + 1))
       else:
-         # Not last image; append stage index to tag.
-         tag = "%s_stage%d" % (cli.tag, self.image_i)
+         # Not last image; append stage index to dst_name.
+         dst_name = "%s_stage%d" % (conf.dst_name, self.image_i)
       if self.base_text in images:
          # Is alias; store base_text as the “alias used” to target a previous
          # stage as the base.
          self.base_alias = self.base_text
          self.base_text = str(images[self.base_text].ref)
       self.base_image = im.Image(im.Reference(self.base_text, argfrom))
-      self.image = im.Image(im.Reference(tag))
+      self.image = im.Image(im.Reference(dst_name))
       images[self.image_i] = self.image
       if (self.image_alias is not None):
          images[self.image_alias] = self.image
       ch.VERBOSE("image path: %s" % self.image.unpack_path)
-      # More error checking.
+      # Hopefully we already caught this, but the earlier check is just text.
       if (str(self.image.ref) == str(self.base_image.ref)):
          ch.FATAL("output image ref same as FROM: %s" % self.base_image.ref)
       # Close previous stage if needed. In particular, we need the previous
@@ -1086,10 +1101,11 @@ class From__G(Instruction):
          image = None
       if (base_image is not None or image is not None):
          ch.INFO("something went wrong, rolling back ...")
+         # FIXME: Why do we delete the base image too?
          if (base_image is not None):
-            bu.cache.unpack_delete(base_image, missing_ok=True)
+            bu.cache.delete(base_image, missing_ok=True)
          if (image is not None):
-            bu.cache.unpack_delete(image, missing_ok=True)
+            bu.cache.delete(image, missing_ok=True)
 
 
 class Label(Instruction):
@@ -1277,27 +1293,27 @@ class Run(Instruction):
    def str_name(self):
       # Can’t get this from the forcer object because it might not have been
       # initialized yet.
-      if (cli.force == ch.Force_Mode.NONE):
-         tag = ".N"
-      elif (cli.force == ch.Force_Mode.FAKEROOT):
-         # FIXME: This causes spurious misses because it adds the force tag to
-         # *all* RUN instructions, not just those that actually were modified
-         # (i.e, any RUN instruction will miss the equivalent RUN without
-         # --force=fakeroot). But we don’t know know if an instruction needs
-         # modifications until the result is checked out, which happens after
-         # we check the cache. See issue #1339.
-         tag = ".F"
-      elif (cli.force == ch.Force_Mode.SECCOMP):
-         tag = ".S"
+      if (conf.force == ch.Force_Mode.NONE):
+         suffix = ".N"
+      elif (conf.force == ch.Force_Mode.FAKEROOT):
+         # FIXME: This causes spurious misses because it adds the force suffix
+         # to *all* RUN instructions, not just those that actually were
+         # modified (i.e, any RUN instruction will miss the equivalent RUN
+         # without --force=fakeroot). But we don’t know know if an instruction
+         # needs modifications until the result is checked out, which happens
+         # after we check the cache. See issue #1339.
+         suffix = ".F"
+      elif (conf.force == ch.Force_Mode.SECCOMP):
+         suffix = ".S"
       else:
-         assert False, "unreachable code reached (force mode = %s)" % cli.force
-      return super().str_name + tag
+         assert False, "unreachable code reached (force mode = %s)" % conf.force
+      return super().str_name + suffix
 
    def execute(self):
       rootfs = self.image.unpack_path
       cmd = forcer.run_modified(self.cmd, self.env_build)
       exit_code = ch.ch_run_modify(rootfs, cmd, self.env_build, self.workdir,
-                                   cli.bind, forcer.ch_run_args, fail_ok=True)
+                                   conf.bind, forcer.ch_run_args, fail_ok=True)
       if (exit_code != 0):
          ch.FATAL("build failed: RUN command exited with %d" % exit_code)
 

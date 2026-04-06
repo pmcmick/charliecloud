@@ -35,14 +35,13 @@ import pickle
 import re
 import shutil
 import stat
-import sys
 import tempfile
 import textwrap
 
 import charliecloud as ch
 import filesystem as fs
 import image as im
-import pull
+import registry as rg
 
 
 ## Constants ##
@@ -833,12 +832,16 @@ class Enabled_Cache:
       # Therefore, retrieve the hash separately.
       cp = self.git(["rev-parse", "--short", "HEAD"], cwd=path)
       git_hash = cp.stdout.strip()
-      self.git_restore(path, files, True)
+      # FIXME: Quick restore seems to have problems with atime (how did it
+      # ever work!?), so disable it for the time being. See issue #2095.
+      self.git_restore(path, files, False)
       return git_hash
 
    def commit_find_deleted(self, git_id):
+         # When deleting an image branch, we tag the former branch tip with a
+         # “&” prefix. This looks for that tag.
          deleted = self.git(["log", "--format=%h%n%B", "-n", "1",
-                           "&%s" % git_id],fail_ok=True)
+                             "&%s" % git_id], fail_ok=True)
          if (deleted.returncode == 0):
             # Commit was previously deleted but is still cached. Get info.
             sid = State_ID.from_text(deleted.stdout)
@@ -924,6 +927,22 @@ class Enabled_Cache:
          self.git(["fast-import", "--force"], input=text)
          self.git(["reflog", "expire", "--all", "--expire=now"])
          ch.storage.bucache_needs_ignore_upgrade.unlink()
+
+   def delete(self, img, missing_ok=False):
+      if (not img.unpack_exist_p and missing_ok):
+         return
+      gitful = img.unpack_cache_linked  # looks in unpacked image
+      # Remove the unpacked image itself. Don’t assume it’s Git-enabled,
+      # because it may have been created by a cache-disabled operation. Also,
+      # while “git worktree remove” will delete the directory, we know how to
+      # deal with the possibly weird permissions (thanks Red Hat!).
+      img.unpack_delete()
+      if (gitful):
+         # Remove the worktree’s administrative files. (“git worktree” is fine
+         # with the worktree itself no longer existing.)
+         self.git(["worktree", "remove", img.ref.for_path])
+         # Remove the Git branch.
+         self.branch_delete(img.ref.for_path)
 
    def find_commit(self, git_id):
       """Return (state ID, commit) of commit-ish git_id, or (None, None) if it
@@ -1062,7 +1081,7 @@ class Enabled_Cache:
    def pull_eager(self, img, src_ref, last_layer=None):
       """Pull image, always checking if the repository version is newer. This
          is the pull operation invoked from the command line."""
-      pullet = pull.Image_Puller(img, src_ref)
+      pullet = rg.Image_Puller(img, src_ref)
       pullet.download()  # will use dlcache if appropriate
       dl_sid = self.sid_from_parent(self.root_id, pullet.sid_input)
       dl_git_hash = self.find_sid(dl_sid, img.ref.for_path)
@@ -1084,8 +1103,8 @@ class Enabled_Cache:
          Image_Puller and do not download anything (i.e., assume
          Image_Puller.download() has already been called)."""
       if (pullet is None):
-         # a young hen, especially one less than one year old
-         pullet = pull.Image_Puller(img, src_ref)
+         # a young hen 🐔, especially one less than one year old
+         pullet = rg.Image_Puller(img, src_ref)
          pullet.download()
       pullet.unpack(last_layer)
       sid = self.sid_from_parent(self.root_id, pullet.sid_input)
@@ -1241,20 +1260,6 @@ class Enabled_Cache:
       self.git(args + ["--format=%s" % fmt], quiet=False)
       print()  # blank line to separate from summary
 
-   def unpack_delete(self, image, missing_ok=False):
-      """Wrapper for Image.unpack_delete() that first detaches the work tree's
-         head. If we delete an image's unpack path without first detaching HEAD,
-         the corresponding work tree must also be deleted before the bucache
-         branch. This involves multiple calls to worktrees_fix(), which is
-         clunky, so we use this method instead."""
-      if (not image.unpack_exist_p and missing_ok):
-         return
-      (_, commit) = self.find_commit(image.ref.for_path)
-      if (commit is not None):
-         # Off with her head!
-         self.git(["checkout", "%s" % commit], cwd=image.unpack_path)
-      image.unpack_delete()
-
    def unready_of(self, branch):
       if (self.ready_p(branch)):
          return branch + "#"
@@ -1405,6 +1410,13 @@ class Disabled_Cache(Rebuild_Cache):
       self.permissions_fix(path)
       return None
 
+   def delete(self, img, missing_ok=False):
+      if (not img.unpack_exist_p and missing_ok):
+         return
+      # If the image is gitful, this will leave a dangling worktree, but
+      # that’s OK because Git expects that and will clean it up eventually.
+      img.unpack_delete()
+
    def find_image(self, *args):
       return (None, None)
 
@@ -1428,7 +1440,7 @@ class Disabled_Cache(Rebuild_Cache):
          ch.VERBOSE("base image already exists, skipping pull")
       else:
          if (pullet is None):
-            pullet = pull.Image_Puller(img, src_ref)
+            pullet = rg.Image_Puller(img, src_ref)
             pullet.download()
          img.unpack_clear()
          pullet.unpack(last_layer)

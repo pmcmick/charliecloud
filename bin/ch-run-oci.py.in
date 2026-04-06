@@ -14,7 +14,7 @@ import types
 ch_lib = os.path.dirname(os.path.abspath(__file__)) + "/../lib"
 sys.path.insert(0, ch_lib)
 import charliecloud as ch
-import misc
+import cli
 import filesystem as fs
 
 
@@ -53,7 +53,7 @@ def args_parse():
                    help="print extra chatter (can be repeated)")
    ap.add_argument("--debug", action="store_true",
                    help="add short traceback to fatal error hints")
-   ap.add_argument("--version", action=misc.Version,
+   ap.add_argument("--version", action=cli.Action_Version,
                    help="print version and exit")
    sps = ap.add_subparsers()
 
@@ -95,6 +95,7 @@ def args_parse():
    args_.profile = False
    args_.quiet = False
    args_.storage = None
+   args_.subcommand_name = None
    args_.tls_no_verify = False
    args_.xattrs = False
    ch.init(args_)

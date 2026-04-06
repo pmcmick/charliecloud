@@ -104,7 +104,7 @@ builder_check () {
     printf 'checking builder ...\n'
     case $CH_TEST_BUILDER in
     ch-image)
-        if ! "${ch_bin}/ch-image" --dependencies; then
+        if ! "${ch_bin}/ch-image" gestalt dependencies; then
             fatal 'builder: ch-image: missing dependencies'
         fi
         bl=$(readlink -f "${ch_bin}/ch-image")

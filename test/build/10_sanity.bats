@@ -54,7 +54,7 @@ load ../common
             *)
                 run "$path"
                 echo "$output"
-                [[ $status -eq 1 ]]
+                [[ $status -ne 0 ]]
                 [[ $output = *'sage:'* ]]
                 ;;
         esac

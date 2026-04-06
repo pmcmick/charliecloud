@@ -9,14 +9,13 @@ dist_mylib_DATA = base.sh \
                   build.py \
                   build_cache.py \
                   charliecloud.py \
+                  cli.py \
                   filesystem.py \
                   force.py \
+                  gestalt.py \
                   image.py \
                   irtree.py \
-                  misc.py \
                   modify.py \
-                  pull.py \
-                  push.py \
                   registry.py
 mylib_DATA = contributors.bash \
              version.py \
