@@ -955,7 +955,7 @@ EOF
     run ch-run "$img" -- /bin/true
     echo "$output"
     [[ $status -eq $CH_ERR_CMD ]]
-    [[ $output = *"can't execvpe(3): /bin/true: No such file or directory"* ]]
+    [[ $output = *"can't exec: /bin/true: No such file or directory"* ]]
 
     # For each required file, we want a correct error if it’s missing.
     for f in $files; do
@@ -979,7 +979,7 @@ EOF
         touch "${img}/${f}"  # restore before test fails for idempotency
         echo "$output"
         [[ $status -eq $CH_ERR_CMD ]]
-        [[ $output = *"can't execvpe(3): /bin/true: No such file or directory"* ]]
+        [[ $output = *"can't exec: /bin/true: No such file or directory"* ]]
     done
 
     # For all files, we want a correct error if it’s not a regular file.
@@ -1041,13 +1041,13 @@ EOF
     mkdir "${img}/home"  # restore before test fails for idempotency
     echo "$output"
     [[ $status -eq $CH_ERR_CMD ]]
-    [[ $output = *"can't execvpe(3): /bin/true: No such file or directory"* ]]
+    [[ $output = *"can't exec: /bin/true: No such file or directory"* ]]
 
     # Everything should be restored and back to the original error.
     run ch-run "$img" -- /bin/true
     echo "$output"
     [[ $status -eq $CH_ERR_CMD ]]
-    [[ $output = *"can't execvpe(3): /bin/true: No such file or directory"* ]]
+    [[ $output = *"can't exec: /bin/true: No such file or directory"* ]]
 
     # At this point, there should be exactly two each of passwd and group
     # temporary files. Remove them.
@@ -1157,7 +1157,7 @@ EOF
     run ch-run -qq "$ch_timg" -- doesnotexist
     echo "$output"
     [[ $status -eq $CH_ERR_CMD ]]
-    [[ $output = *"error: can't execvpe(3): doesnotexist: No such file or directory"* ]]
+    [[ $output = *"error: can't exec: doesnotexist: No such file or directory"* ]]
 
     # quiet level 3
     run ch-run -qqq --test=log weirdal
@@ -1170,7 +1170,7 @@ EOF
     run ch-run -qqq "$ch_timg" -- doesnotexist
     echo "$output"
     [[ $status -eq $CH_ERR_CMD ]]
-    [[ $output != *"error: can't execvpe(3): doesnotexist: No such file or directory"* ]]
+    [[ $output != *"error: can't exec: doesnotexist: No such file or directory"* ]]
 
     # failure at quiet level 3
     run ch-run -qqq --test=log-fail weirdal

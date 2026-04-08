@@ -44,8 +44,14 @@ extern char *host_tmp;
 extern char *username;
 
 
+/** Disallowed library functions **/
+
+#define execvpe FN_BLOCKED
+
+
 /** Function prototypes **/
 
+noreturn execvpe_ch(const char *path, char *const argv[], char *const envp[]);
 void run_wait(char *cmd, char *pathx, char **args2, ...);
 void username_set(void);
 void version(void);

@@ -722,7 +722,7 @@ void pivot(struct container *c)
 
       @param argv         Command and arguments.
 
-    @p argv is passed unchanged to the underlying @c execvpe(3), whose first
+    @p argv is passed unchanged to the underlying @c execvpe(2), whose first
     argument is @c argv[0] per convention.
 
     @note We use the *container* @c PATH to locate the user command because
@@ -748,9 +748,7 @@ noreturn run_user_command(struct container *c, char *argv[])
       Z__ (setenv("PATH", cenv_get(c, "PATH"), true));
    else
       Z__ (unsetenv("PATH"));
-   execvpe(argv[0], argv, c->environ);  // only returns if error
-   ERROR(errno, "can't execvpe(3): %s", argv[0]);
-   exit(EXIT_ERR_CMD);
+   execvpe_ch(argv[0], argv, c->environ);
 }
 
 /* Wait for semaphore sem for up to timeout seconds. If timeout or an error,

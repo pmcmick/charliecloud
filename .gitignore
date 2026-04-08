@@ -45,8 +45,9 @@ a.out
 /charliecloud-*.tar*
 /charliecloud-*/
 
-# debugging crap
+# debugging crap (note the second matches core.12345 as well as core.8foo)
 core
+core.[0-9]*
 /build-cache.gv
 /build-cache.pdf
 

@@ -2,7 +2,6 @@
 
 #define _GNU_SOURCE
 #include "config.h"
-#include "misc.h"
 
 #include <pwd.h>
 #include <string.h>
@@ -22,6 +21,18 @@ char *username = NULL;
 
 
 /** Functions **/
+
+#undef execvpe
+noreturn execvpe_ch(const char *path, char *const argv[], char *const envp[])
+{
+   execvpe(path, argv, envp);  // only returns on error
+   if (errno == ENOEXEC)
+      ERROR (errno, "can't exec: bad format: wrong architecture?: %s", path);
+   else
+      ERROR (errno, "can't exec: %s", path);
+   exit(EXIT_ERR_CMD);
+}
+#define execvpe FN_BLOCKED
 
 /** Run a command, wait for it to exit, then return. If the command fails,
     exit with a fatal error. Similar to Python’s @c subprocess.run().
@@ -82,7 +93,7 @@ void run_wait(char *cmd, char *pathx, char **args2, ...)
       char *arg, *path;
       va_list ap;
 
-      // append pathx for execvpe(3)
+      // append pathx for execvpe_ch()
       env_saved = list_copy(environ, sizeof(environ[0]));
       path = cats(3, getenv("PATH"), (pathx == NULL ? "" : ":"), pathx);
       setenv("PATH", path, true);
@@ -100,9 +111,7 @@ void run_wait(char *cmd, char *pathx, char **args2, ...)
       // replace self with command
       T__ (streq(cmd, args[0]));
       DEBUG("run_wait: $ %s", argv_to_string(args));
-      execvpe(cmd, args, env_saved);  // only returns on error
-      ERROR (errno, "can't exec: %s", cmd);
-      exit(EXIT_ERR_CMD);
+      execvpe_ch(cmd, args, env_saved);
    }
 }
 
