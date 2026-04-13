@@ -982,25 +982,25 @@ AC_SUBST(LDFLAGS)
 AC_SUBST(PYTHON_SHEBANG)
 AC_SUBST(SPHINX)
 
-AS_IF([test $have_fnm_extmatch = yes],
+AS_IF([test "$have_fnm_extmatch" = yes],
       [AC_DEFINE([HAVE_FNM_EXTMATCH], [1], [extended globs supported])])
-AS_IF([test $have_gc = yes],
+AS_IF([test "$have_gc" = yes],
       [AC_DEFINE([HAVE_GC], [1], [enable garbage collection])])
-AS_IF([test $have_gc_set_markers_count = yes],
+AS_IF([test "$have_gc_set_markers_count" = yes],
       [AC_DEFINE([HAVE_GC_SET_MARKERS_COUNT], [1], [GC_set_markers_count()])])
-AM_CONDITIONAL([HAVE_JSON], [test $have_json = yes])
-AS_IF([test $have_json = yes],
+AM_CONDITIONAL([HAVE_JSON], [test "$have_json" = yes])
+AS_IF([test "$have_json" = yes],
       [AC_DEFINE([HAVE_JSON], [1], [enable JSON features])
        AC_DEFINE_UNQUOTED([CJSON_H], [$cjson_h], [cJSON.h location])])
-AM_CONDITIONAL([HAVE_SQUASHFUSE], [test $have_squashfuse = yes])
-AS_IF([test $have_squashfuse = yes],
+AM_CONDITIONAL([HAVE_SQUASHFUSE], [test "$have_squashfuse" = yes])
+AS_IF([test "$have_squashfuse" = yes],
       [AC_DEFINE([HAVE_SQUASHFUSE], [1], [link with libsquashfuse])])
-AS_IF([test $have_overlayfs = yes],
+AS_IF([test "$have_overlayfs" = yes],
       [AC_DEFINE([HAVE_OVERLAYFS], [1], [unprivileged overlayfs])])
-AS_IF([test $have_seccomp = yes],
+AS_IF([test "$have_seccomp" = yes],
       [AC_DEFINE([HAVE_SECCOMP], [1], [seccomp supported])])
 AM_CONDITIONAL([HAVE_SECCOMP], [test $have_seccomp = yes])
-AS_IF([test $have_tmpfs_xattrs = yes],
+AS_IF([test "$have_tmpfs_xattrs" = yes],
       [AC_DEFINE([HAVE_TMPFS_XATTRS], [1], [tmpfs user xattrs])])
 
 
