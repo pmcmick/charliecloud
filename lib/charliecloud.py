@@ -106,7 +106,9 @@ ARCH_MAP = { "armv5l":    "arm/v5",
              "mips64le":  "mips64le",
              "ppc64le":   "ppc64le",
              "s390x":     "s390x",     # a.k.a. IBM Z
-             "x86_64":    "amd64" }
+             "x86_64":    "amd64",
+             "ppc64":     "ppc64",
+             "ppc":       "ppc" }
 
 # Some images have oddly specified architecture. For example, as of
 # 2022-06-08, on Docker Hub, opensuse/leap:15.1 offers architectures amd64,

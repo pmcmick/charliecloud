@@ -278,6 +278,14 @@ FAKEROOT_DEFAULT_CONFIGS = {
                "apk update; apk add fakeroot") ],
     "cmds": ["apk"],
     "each": ["fakeroot"] },
+
+   "adelie":
+   { "name": "Adelie Linux",
+    "match": ("/etc/adelie-release", r"[0-9]\.[0-9]"),
+    "init": [ ("command -v fakeroot > /dev/null",
+               "apk update; apk add fakeroot") ],
+    "cmds": ["apk"],
+    "each": ["fakeroot"] },
 }
 
 # Default value of --force-cmd.
