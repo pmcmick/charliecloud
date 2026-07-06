@@ -13,11 +13,11 @@ Charliecloud is a member project of the `High Performance Software Foundation
 <https://www.linuxfoundation.org/>`_. Project oversight is the responsibility
 of our Technical Steering Committee (TSC), whose current members are:
 
-  * `Lucas Caudill <mailto:lcaudill@lanl.gov>`_ (LANL)
+  * `Elena Green <mailto:green97@llnl.gov>`_ (LLNL)
   * `Jordan Ogas <mailto:jogas@lanl.gov>`_ (LANL)
   * `Megan Phinney <mailto:mphinney@lanl.gov>`_ (LANL)
   * `Reid Priedhorsky <mailto:reidpr@lanl.gov>`_ (LANL, chair)
-  * `Nicholas Sly <mailto:>`_ (LLNL)
+  * `Nicholas Sly <mailto:sly1@llnl.gov>`_ (LLNL)
 
 The TSC holds meetings by video, which are open to the public, with rare
 exceptions for sensitive matters. These meetings are announced on the mailing
