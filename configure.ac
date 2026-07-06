@@ -676,17 +676,29 @@ CH_CHECK_VERSION([SQUASHFUSE], [$vmin_squashfuse],
                  [--help 2>&1 | head -1 | cut -d' ' -f2])
 
 # libsquashfuse
+#
+# NOTE: While we declare a dependency on libsquashfuse by version, I could not
+# find an easy way to test its version. Therefore we test for the presence of
+# a function that appeared in the desired version.
+# See: https://github.com/vasi/squashfuse/compare/0.3.0...0.4.0
+vmin_libsquashfuse=0.4.0
 have_libfuse3=no
 have_libsquashfuse=no
+have_libsquashfuse_old=untested
 have_ll_h=no
 AS_IF([test $want_squashfuse = yes], [
   AC_SEARCH_LIBS(fuse_session_new, fuse3,
                  [have_libfuse3=yes],
                  [have_libfuse3=no])
-  AC_SEARCH_LIBS(sqfs_ll_mount, squashfuse_ll,
+  AC_SEARCH_LIBS(sqfs_ll_open_with_subdir, squashfuse_ll,
                  [have_libsquashfuse=yes
                   CH_FLAG_ADD([LDFLAGS], ['-Wl,-rpath='], [$lib_squashfuse])],
-                 [have_libsquashfuse=no])
+                 [have_libsquashfuse=no
+                  # Test an older function so we can report excessive oldness
+                  # instead of just not found.
+                  AC_SEARCH_LIBS(sqfs_ll_mount, squashfuse_ll,
+                                 [have_libsquashfuse_old=yes],
+                                 [have_libsquashfuse_old=no]) ])
   AC_CHECK_HEADER([squashfuse/ll.h],
                   [have_ll_h=yes],
                   [have_ll_h=no],
@@ -701,9 +713,11 @@ AS_IF([   test $have_libfuse3 = yes \
       [have_squashfuse=no])
 AS_IF([test $need_squashfuse = yes], [
   AS_IF([test $have_libfuse3 = no],
-        AC_MSG_ERROR([--with-squashfuse=yes but libfuse3 not found]))
+        AC_MSG_ERROR([--with-squashfuse=yes but libfuse3 not found]) )
   AS_IF([test $have_squashfuse = no],
-        AC_MSG_ERROR([--with-squashfuse=yes but libsquashfuse not found]))
+    AS_IF([test $have_libsquashfuse_old = yes],
+        [AC_MSG_ERROR([--with-squashfuse=yes but libsquashfuse too old])],
+        [AC_MSG_ERROR([--with-squashfuse=yes but libsquashfuse not found])] ))
 ])
 
 # Any SquashFUSE support at all?
@@ -1032,6 +1046,17 @@ AS_IF([   test $want_json = yes],
       [note_libcjson='not tested'
        note_cjson_h='not tested'])
 
+# Note: This note is specifically about libsquashfuse.so, not the other
+# internal SquashFUSE stuff.
+AS_IF([   test $want_squashfuse = yes], [
+    AS_IF([test $have_libsquashfuse = yes],
+          [note_libsquashfuse=yes],
+          [AS_IF([test $have_libsquashfuse_old = yes],
+                 [note_libsquashfuse="too old (need ≥${vmin_libsquashfuse})"],
+                 [note_libsquashfuse='not found'])])
+  ],
+  [note_libsquashfuse='not tested'])
+
 # image builders
 
 AS_IF([   test $enable_ch_image = yes \
@@ -1113,7 +1138,7 @@ AS_IF([   test $have_tests_basic = yes \
        [have_tests_squashunpack=no])
 
 AS_IF([   test $have_tests_squashunpack = yes \
-       && test $have_libsquashfuse = yes],
+       && test $have_squashfuse = yes],
        [have_tests_squashmount=yes],
        [have_tests_squashmount=no])
 
@@ -1128,7 +1153,6 @@ AC_OUTPUT
 AS_IF([   test $have_userns = no \
        && test $chrooted = yes], [
   chroot_warning=$(cat <<'EOF'
-
 
     Warning: configure is running in a chroot, but user namespaces cannot be
     created in a chroot; see the man page unshare(2). Therefore, the above may
@@ -1190,7 +1214,7 @@ Building Charliecloud
   ch-run(1) internal SquashFS mounting: ${have_squashfuse}
     enabled ... ${want_squashfuse}
     libfuse3 ... ${have_libfuse3}
-    libsquashfuse_ll ... ${have_libsquashfuse}
+    libsquashfuse_ll ... ${note_libsquashfuse}
     ll.h header ... ${have_ll_h}
 
   documentation: ${have_docs}
@@ -1292,5 +1316,5 @@ Test suite
 
   recommended tests, squash-mount mode: ${have_tests_squashmount}
     recommended, squash-unpack mode: ${have_tests_squashunpack}
-    internal SquashFS mounting ... ${have_libsquashfuse}
+    internal SquashFS mounting ... ${have_squashfuse}
 ])
