@@ -254,8 +254,9 @@ void bind_mount(const char *src, const char *dst, const char *newroot,
          else {                     // mount point must be regular file
             int fd;
             mkdirs(newroot, dirname_ch(dst), bind_mount_paths, scratch);
-            T_e (fd = open(dst_full, O_CREAT|O_EXCL|O_WRONLY, 0600));
-            Z_e (close(fd)); // close(2) returns 0 on success
+            Tfe (-1 != (fd = open(dst_full, O_CREAT|O_EXCL|O_WRONLY, 0600)),
+                 "can't bind: can't create destination file: %s", dst_full);
+            Z_e (close(fd));
          }
       }
    }
@@ -656,13 +657,11 @@ void passwd_setup(const struct container *c)
       T_e (1 <= dprintf(fd, "root:x:0:0:root:/root:/bin/sh\n"));
    if (c->container_uid != 65534)
       T_e (1 <= dprintf(fd, "nobody:x:65534:65534:nobody:/:/bin/false\n"));
-   errno = 0;
-   p = getpwuid(c->container_uid);
+   p = getpwuid_ch(c->container_uid);
    if (p) {
       T_e (1 <= dprintf(fd, "%s:x:%u:%u:%s:/:/bin/sh\n", p->pw_name,
                         c->container_uid, c->container_gid, p->pw_gecos));
    } else {
-      Zfe (errno, "getpwuid(3) failed");
       VERBOSE("UID %d not found; using dummy info", c->container_uid);
       T_e (1 <= dprintf(fd, "%s:x:%u:%u:%s:/:/bin/sh\n", "charlie",
                         c->container_uid, c->container_gid, "Charlie"));
@@ -678,12 +677,10 @@ void passwd_setup(const struct container *c)
       T_e (1 <= dprintf(fd, "root:x:0:\n"));
    if (c->container_gid != 65534)
       T_e (1 <= dprintf(fd, "nogroup:x:65534:\n"));
-   errno = 0;
-   g = getgrgid(c->container_gid);
+   g = getgrgid_ch(c->container_gid);
    if (g) {
       T_e (1 <= dprintf(fd, "%s:x:%u:\n", g->gr_name, c->container_gid));
    } else {
-      Zfe (errno, "getgrgid(3) failed");
       VERBOSE("GID %d not found; using dummy info", c->container_gid);
       T_e (1 <= dprintf(fd, "%s:x:%u:\n", "charliegroup", c->container_gid));
    }

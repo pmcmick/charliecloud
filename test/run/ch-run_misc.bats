@@ -206,7 +206,7 @@ EOF
 }
 
 
-@test 'ch-run --bind' {
+@test 'ch-run --bind directories' {
     scope quick
     demand-overlayfs
 
@@ -225,7 +225,7 @@ EOF
     # two binds, explicit destinations
     ch-run -b "${bind1_dir}:/mnt/8" -b "${bind2_dir}:/mnt/9" "$ch_timg" \
            -- cat /mnt/8/file1 /mnt/9/file2
-    # two binds, default/explicit
+    # two gs, default/explicit
     ch-run -b /var -b "${bind2_dir}:/mnt/9" "$ch_timg" \
            -- ls -lh /var /mnt/9/file2
     # two binds, explicit/default
@@ -238,6 +238,49 @@ EOF
     # bind two sources at one destination
     ch-run -b "${bind1_dir}:/mnt/9" -b "${bind2_dir}:/mnt/9" "$ch_timg" \
            -- sh -c '[ ! -e /mnt/9/file1 ] && cat /mnt/9/file2'
+}
+
+@test 'ch-run --bind files' {
+    scope standard
+    demand-overlayfs
+
+    # A challenge here is that some files must exist at the same path on both
+    # host and guest. FHS 3.0 wasn’t much help. I ended up listing /etc in
+    # each of our test images and picking one that appeared in all three and
+    # was familiar (“$ cat /tmp/etcdump* | sort | uniq -c | egrep '^\s+3'”).
+
+    echo '*** one bind, default destination'
+    ch-run -b /etc/hostname "$ch_timg" -- cat /etc/hostname
+    echo '*** one bind, explicit destination'
+    ch-run -b "${bind1_dir}/file1:/mnt/file2" "$ch_timg" -- cat /mnt/file2
+
+    echo '*** one bind, create destination, one level'
+    ch-run -W -b "${bind1_dir}/file1:/file1" "$ch_timg" -- cat /file1
+    echo '*** one bind, create destination, two levels'
+    ch-run -W -b "${bind1_dir}/file1:/a/file1" "$ch_timg" -- cat /a/file1
+
+    echo '*** two binds, default destination'
+    ch-run -b /etc/hostname -b /etc/inputrc "$ch_timg" -- \
+           cat /etc/hostname /etc/inputrc
+    echo '*** two binds, explicit destinations'
+    ch-run -b "${bind1_dir}/file1:/mnt/file1" \
+           -b "${bind2_dir}/file2:/mnt/file2" "$ch_timg" \
+           -- cat /mnt/file1 /mnt/file2
+    echo '*** two binds, default/explicit'
+    ch-run -b /etc/hostname -b "${bind2_dir}/file2:/mnt/file2" "$ch_timg" \
+           -- cat /etc/hostname /mnt/file2
+    echo '*** two binds, explicit/default'
+    ch-run -b "${bind1_dir}/file1:/mnt/file1" -b /etc/hostname "$ch_timg" \
+           -- cat /mnt/file1 /etc/hostname
+
+    echo '*** bind one source at two destinations'
+    ch-run -b "${bind1_dir}/file1:/mnt/file1" \
+           -b "${bind1_dir}/file1:/mnt/file2" "$ch_timg" \
+           -- diff -u /mnt/file1 /mnt/file2
+    echo '*** bind two sources at one destination'
+    ch-run -b "${bind1_dir}/file1:/mnt/file1" \
+           -b "${bind2_dir}/file2:/mnt/file1" "$ch_timg" \
+           -- cat /mnt/file1
 }
 
 
@@ -364,11 +407,17 @@ EOF
     [[ $status -eq $CH_ERR_MISC ]]
     [[ $output = *"can't bind: source not found: /doesnotexist"* ]]
 
-    # destination does not exist and image is not writeable
+    # destination does not exist and image is read-only (directory)
     run ch-run -b "${bind1_dir}:/doesnotexist" "$ch_timg" -- /bin/true
     echo "$output"
     [[ $status -eq $CH_ERR_MISC ]]
     [[ $output = *"can't mkdir: "*"/${USER}.ch/mnt/doesnotexist: Read-only file system"* ]]
+
+    # destination does not exist and image is read-only (file) (#2125)
+    run ch-run -b "${bind1_dir}/file1:/doesnotexist" "$ch_timg" -- /bin/true
+    echo "$output"
+    [[ $status -eq $CH_ERR_MISC ]]
+    [[ $output = *"can't bind: can't create destination file: "*"/${USER}.ch/mnt/doesnotexist: Read-only file system"* ]]
 
     # neither source nor destination exist
     run ch-run -b /doesnotexist-out:/doesnotexist-in "$ch_timg" -- /bin/true

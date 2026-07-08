@@ -64,10 +64,10 @@
 
       errno = 0;
 
-      Z_e (false);
+      T_e (false);
         -> ch-run[27720]: error: assertion failure: please report this bug: Success (ch-run.c:128 0 0)
 
-   Example of a maximally un-helpful error message.
+   Example of a maximally unhelpful error message.
 
    Note the style of including a space between the macro name and the opening
    parenthesis, to distinguish it from standard function call. */

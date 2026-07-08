@@ -47,11 +47,23 @@ extern char *username;
 /** Disallowed library functions **/
 
 #define execvpe FN_BLOCKED
+/* We currently only have a wrapper for getpwuid(3), but the others have the
+   same usability bug, so block them now. See comment for getpwuid_ch(). */
+#define getgrgid FN_BLOCKED
+#define getgrnam FN_BLOCKED
+#define getgrgid_r FN_BLOCKED
+#define getgrnam_r FN_BLOCKED
+#define getpwuid FN_BLOCKED
+#define getpwnam FN_BLOCKED
+#define getpwuid_r FN_BLOCKED
+#define getpwnam_r FN_BLOCKED
 
 
 /** Function prototypes **/
 
 noreturn execvpe_ch(const char *path, char *const argv[], char *const envp[]);
+struct group *getgrgid_ch(gid_t gid);
+struct passwd *getpwuid_ch(uid_t uid);
 void run_wait(char *cmd, char *pathx, char **args2, ...);
 void username_set(void);
 void version(void);

@@ -108,6 +108,7 @@ touch img/mnt/dev/dontdeleteme
 touch img/.hiddenfile1 img/..hiddenfile2 img/...hiddenfile3
 
 # Fixtures for bind-mounting
+touch img/mnt/file1 img/mnt/file2
 ln -s ../bind4 img/mnt/bind4
 ln -s ./doesnotexist img/mnt/link-b0rken-rel
 ln -s /doesnotexist img/mnt/link-b0rken-abs
