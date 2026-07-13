@@ -45,6 +45,7 @@ distinctions include:
   * A spirit of openness and public service. For example, all of
     Charliecloud’s key innovations have been described in open-access papers.
 
+
 The “Philosophy of Charliecloud”
 --------------------------------
 
@@ -73,21 +74,37 @@ which is a set of three principles to guide our work, namely:
      for years. Thus, Charliecloud stays fully unprivileged, with no root, no
      sudo, and no setuid or setcap helper programs.
 
-How do I learn more?
---------------------
 
-* Documentation: https://hpc.github.io/charliecloud
+How to learn more, help, and/or participate
+-------------------------------------------
 
-* GitLab repository: https://gitlab.com/charliecloud/charliecloud
+We are friendly and welcoming of diversity on all dimensions.
+
+* Website and documentation: https://charliecloud.io
+
+* Project is hosted on GitLab.com: https://gitlab.com/charliecloud/charliecloud
 
 * Mailing lists: https://lists.charliecloud.io
 
-* We wrote an article for USENIX's magazine *;login:* that explains in more
-  detail the motivation for Charliecloud and the technology upon which it is
-  based: https://www.usenix.org/publications/login/fall2017/priedhorsky
+* Text chat:
 
-* For technical papers about Charliecloud, refer to the *Technical
-  publications* section below.
+  * :code:`#charliecloud` in the HPSF Slack workspace:
+    https://hpsf.slack.com/archives/C0BG6U7PHRB
+
+  * :code:`#charliecloud` in the hpc-containers Slack workspace:
+    https://hpc-containers.slack.com/archives/C06AP5FRV6W
+
+  * :code:`#charliecloud` in the :code:`lanl-hpc-collab` team on the U.S. DOE
+    Mattermost server (available to DOE labs and collaborators):
+    https://mattermost.energy.gov/lanl-hpc-collab/channels/charliecloud
+
+* See also the *Technical publications* section below.
+
+Bug reports and feature requests should be filed in the GitLab project.
+Patches are much appreciated on the software itself as well as documentation.
+Optionally, please include in your first patch a credit for yourself in the
+list below.
+
 
 Who is responsible?
 -------------------
@@ -114,25 +131,6 @@ Contributors:
 * Peter Wienemann <wienemann@physik.uni-bonn.de>
 * Lowell Wofford <lowell@lanl.gov>
 
-How can I participate?
-----------------------
-
-Use our GitLab page: https://gitlab.com/charliecloud
-
-Bug reports and feature requests should be filed as “Issues”. Questions,
-comments, support requests, and everything else should use our “Discussions”.
-Don't worry if you put something in the wrong place; we’ll be more than happy
-to help regardless.
-
-We also have mailing lists for users and developers:
-https://lists.charliecloud.io
-
-Patches are much appreciated on the software itself as well as documentation.
-Optionally, please include in your first patch a credit for yourself in the
-list above.
-
-We are friendly and welcoming of diversity on all dimensions.
-
 Technical publications
 ----------------------
 
@@ -148,6 +146,13 @@ following open-access paper:
 code. Please instead use the current number in the FAQ.
 
 Other publications:
+
+* We detailed the motivation for Charliecloud and the technology upon which it
+  is based for an audience of practicing sysadmins:
+
+    Reid Priedhorsky and Tim Randles. “Linux containers for fun and profit”,
+    2017. In *;login:*, vol. 42, no. 3.
+    https://www.usenix.org/publications/login/fall2017/priedhorsky
 
 * We compared the performance of three HPC-specific container technologies
   against bare metal and found no concerns about performance degradation.
