@@ -298,13 +298,31 @@ class Credentials:
             username = os.environ["CH_IMAGE_USERNAME"]
             password = os.environ["CH_IMAGE_PASSWORD"]
          except KeyError:
-            # Finally, prompt the user.
-            # FIXME: This hangs in Bats despite sys.stdin.isatty() == True.
+            # Finally, prompt the user. If they Control-C, that sends SIGINT
+            # and ch.sigterm() catches it to bail out.
             try:
                username = input("\nUsername: ")
-            except KeyboardInterrupt:
-               ch.FATAL("authentication cancelled")
-            password = getpass.getpass("Password: ")
+               # Note: getpass.getpass() is a little exciting because, rather
+               # than operating on sys.stdin, it opens /dev/tty directly [1].
+               # For example, if you said:
+               #
+               #  $ python -c 'import getpass; getpass.getpass()' < /dev/null
+               #
+               # you might think it would fail because there is no stdin to
+               # read a password from, but lol you get the prompt anyway. This
+               # causes problems e.g. inside ch-test(1) where stdin and stdout
+               # are redirected but there’s still a controlling terminal.
+               #
+               # Fortunately, input() above *does* barf if there’s no stdin,
+               # thus excepting out of this block before we call it.
+               #
+               # [1]: https://github.com/python/cpython/blob/c63aec69/Lib/getpass.py#L51
+               password = getpass.getpass("Password: ", echo_char="*")
+            except EOFError:
+               # Note that if stdout is legit but stdin isn’t, then the prompt
+               # abpve will be printed before we fail here. That’s a bit
+               # awkward but minor and seems hard to prevent.
+               ch.FATAL("no credentials in environment and EOF when prompting")
          if (not ch.password_many):
             # Remember the credentials.
             self.username = username

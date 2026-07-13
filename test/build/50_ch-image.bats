@@ -993,6 +993,7 @@ EOF
     [[ $output = *'PWD=/bar/baz'* ]]
 }
 
+
 @test "Dockerfile parsing speed" {  # issues #1503 and #2008
     df=$BATS_TMPDIR/slow.df
 
@@ -1011,6 +1012,7 @@ EOF
     echo "$elapsed"
     [[ $(echo "$elapsed <= 1.0" | bc) = '1' ]]
 }
+
 
 @test "ch-image modify" {
 
@@ -1057,4 +1059,14 @@ EOF
   echo "$output"
   [[ $status -ne 0 ]]
   [[ $output = *'can'?'t run shell:'* ]]
+}
+
+
+@test 'ch-image pull: no credentials available' {  # issue #2124
+  unset CH_IMAGE_USERNAME
+  unset CH_IMAGE_PASSWORD
+  run ch-image --no-xattrs pull --auth foo < /dev/null
+  echo "$output"
+  [[ $status -eq 1 ]]
+  [[ $output = *'error: no credentials in environment and EOF when prompting'* ]]
 }
