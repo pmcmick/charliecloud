@@ -1,6 +1,33 @@
-#!/bin/sh
+#!/bin/bash
 
-set -e
+# Some notes:
+#
+# 1. This script is implemented using glab(1), which is pretty buggy in my
+#    experience but a lot easier than deriving formulating API HTTP calls with
+#    wget(1) or curl(1).
+#
+# 2. AFAICT, a “permanent link” [1] is not needed. glab(1) uploads to a
+#    reasonable URL by default.
+#
+# 3. I did not find any way to specify a URL for the tarball. Both the “url”
+#    and “direct_asset_path” of --asset-links seemed to be ignored, or
+#    possibly that flag has no effect at all (remember how I said glab(1) was
+#    buggy?).
+#
+# [1]: https://docs.gitlab.com/user/project/releases/release_fields/#permanent-links-to-release-assets
+
+
+set -E
+
+INFO () {
+    echo "💅  $1" 1>&2
+}
+
+FATAL () {
+    echo "☠️  ${1:-command failed lol}" 1>&2
+    exit 1
+}
+trap FATAL ERR
 
 if [ -z "$1" ] || [ "$1" = --help ]; then
     cat <<'EOF' 1>&2
@@ -14,27 +41,26 @@ EOF
 fi
 
 version=$1
-echo "version: $version"
+INFO "version: $version"
+release="v$1"
+INFO "release: $release"
 
 tarball=charliecloud-$version.tar.gz
-echo "tarball: $tarball"
+INFO "tarball: $tarball"
+INFO " SHA256: $(sha256sum "$tarball" | cut -f1 -d' ')"
 
-if ! [ -f "$tarball" ]; then
-    echo "tarball does not exist" 1>&2
-    exit 1
+[[ -f "$tarball" ]] || FATAL 'tarball does not exist'
+
+INFO 'validating GitLab.com login'
+INFO 'note: “! Invalid token provided in configuration file” is OK'
+
+glab auth status || FATAL 'no valid login, did you “glab auth login”?'
+
+INFO "checking for release $release"
+if ! release_text=$(glab release view "$release"); then
+    FATAL "release not found: $release"
 fi
+echo "$release_text" | head -3
 
-printf 'GitLab PAT (not echoed)> '
-stty_bak=$(stty -g)
-stty -echo echonl
-read -r pat
-stty "$stty_bak"
-
-url="https://gitlab.com/api/v4/projects/62049685/packages/generic/tar/${version}/charliecloud-${version}.tar.gz"
-echo "PUTting: $url"
-
-wget --method=PUT \
-     --header='Content-Type: application/octet-stream' \
-     --header="PRIVATE-TOKEN: $pat" \
-     --body-file="$tarball" \
-     "$url"
+INFO "uploading tarball"
+glab release upload "$release" "$tarball"
