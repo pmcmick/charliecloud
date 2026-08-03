@@ -1351,17 +1351,16 @@ How can I use tarball base images from e.g. linuxcontainers.org?
 If you can’t find an image repository from which to pull for the distribution
 and architecture of interest, it is worth looking at the extensive collection
 of rootfs archives `maintained by linuxcontainers.org
-<https://uk.lxd.images.canonical.com/images/>`_. They are meant for LXC, but
+<https://images.linuxcontainers.org/>`_. They are meant for LXC, but
 are fine as a basis for Charliecloud.
 
-For example, this would leave a :code:`ppc64le/alpine:3.17` image du jour in
-the registry for use in a Dockerfile :code:`FROM` line. Note that
-linuxcontainers.org uses the opposite order for “le” in the architecture name.
+For example, this would leave a :code:`arm64/alpine:3.24` image du jour in the
+storage directory for use in a Dockerfile :code:`FROM` line.
 
 ::
 
-  $ wget https://uk.lxd.images.canonical.com/images/alpine/3.15/ppc64el/default/20220304_13:00/rootfs.tar.xz
-  $ ch-image import rootfs.tar.xz ppc64le/alpine:3.17
+  $ wget https://images.linuxcontainers.org/images/alpine/3.24/arm64/default/20260714_13:01/rootfs.tar.xz
+  $ ch-image import rootfs.tar.xz alpine_arm64:3.24
 
 .. _faq_verbosity:
 
