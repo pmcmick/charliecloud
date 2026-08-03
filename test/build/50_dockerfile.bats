@@ -243,7 +243,7 @@ EOF
     # Repeated instruction option.
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-COPY --chown=foo --chown=bar fixtures/empty-file .
+COPY --chown=foo --chown=bar ./common.bash .
 EOF
     echo "$output"
     [[ $status -eq 1 ]]
@@ -252,7 +252,7 @@ EOF
     # COPY invalid option.
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-COPY --foo=foo fixtures/empty-file .
+COPY --foo=foo ./common.bash .
 EOF
     echo "$output"
     [[ $status -eq 1 ]]
@@ -323,8 +323,8 @@ EOF
     # variable expansion modifiers
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-ARG foo=README
-COPY fixtures/${foo:+bar} .
+ARG foo=Makefile.am
+COPY ./${foo:+bar} .
 EOF
     echo "$output"
     [[ $status -eq 1 ]]
@@ -332,8 +332,8 @@ EOF
     [[ $output = *'error: modifiers ${foo:+bar} and ${foo:-bar} not yet supported (issue #774)'* ]]
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-ARG foo=README
-COPY fixtures/${foo:-bar} .
+ARG foo=Makefile.am
+COPY ./${foo:-bar} .
 EOF
     echo "$output"
     [[ $status -eq 1 ]]
@@ -364,10 +364,10 @@ EOF
     [[ $output = *'warning: not supported, ignored: parser directives'* ]]
     [[ $(echo "$output" | grep -Fc 'parser directives') -eq 10 ]]
 
-    # COPY --from
+    # COPY --chown
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-COPY --chown=foo fixtures/empty-file .
+COPY --chown=foo ./common.bash .
 EOF
     echo "$output"
     [[ $status -eq 0 ]]
@@ -962,23 +962,23 @@ EOF
     # single source
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-COPY ["fixtures/empty-file", "."]
+COPY ["./common.bash", "."]
 EOF
     echo "$output"
     [[ $status -eq 0 ]]
-    [[ $output = *"COPY ['fixtures/empty-file'] -> '.'"* ]]
-    test -f "$CH_IMAGE_STORAGE"/img/tmpimg/empty-file
+    [[ $output = *"COPY ['./common.bash'] -> '.'"* ]]
+    test -f "$CH_IMAGE_STORAGE"/img/tmpimg/common.bash
 
     # multiple source
     run ch-image build -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-COPY ["fixtures/empty-file", "fixtures/README", "."]
+COPY ["./common.bash", "./Dockerfile.argenv", "."]
 EOF
     echo "$output"
     [[ $status -eq 0 ]]
-    [[ $output = *"COPY ['fixtures/empty-file', 'fixtures/README'] -> '.'"* ]]
-    test -f "$CH_IMAGE_STORAGE"/img/tmpimg/empty-file
-    test -f "$CH_IMAGE_STORAGE"/img/tmpimg/README
+    [[ $output = *"COPY ['./common.bash', './Dockerfile.argenv'] -> '.'"* ]]
+    test -f "$CH_IMAGE_STORAGE"/img/tmpimg/Dockerfile.argenv
+    test -f "$CH_IMAGE_STORAGE"/img/tmpimg/Dockerfile.argenv
 }
 
 @test 'Dockerfile: COPY to nonexistent directory' {
@@ -988,7 +988,7 @@ EOF
     build_ --no-cache -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
 RUN ! test -e /foo
-COPY fixtures/empty-file /foo/file_
+COPY ./common.bash /foo/file_
 RUN test -f /foo/file_
 EOF
 
@@ -996,7 +996,7 @@ EOF
     build_ --no-cache -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
 RUN ! test -e /foo
-COPY fixtures/empty-file /foo/bar/file_
+COPY ./common.bash /foo/bar/file_
 RUN test -f /foo/bar/file_
 EOF
 
@@ -1004,16 +1004,16 @@ EOF
     build_ --no-cache -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
 RUN ! test -e /foo
-COPY fixtures /foo/dir_
-RUN test -d /foo/dir_ && test -f /foo/dir_/empty-file
+COPY . /foo/dir_
+RUN test -d /foo/dir_ && test -f /foo/dir_/common.bash
 EOF
 
     # directory: multiple parents DNE
     build_ --no-cache -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
 RUN ! test -e /foo
-COPY fixtures /foo/bar/dir_
-RUN test -d /foo/bar/dir_ && test -f /foo/bar/dir_/empty-file
+COPY . /foo/bar/dir_
+RUN test -d /foo/bar/dir_ && test -f /foo/bar/dir_/common.bash
 EOF
 }
 
@@ -1058,9 +1058,10 @@ EOF
     [[    $output = *'outside'*'context'* \
        || $output = *'not found'* ]]
     # Case 3: symlink leading outside context directory.
-    run build_ -t tmpimg -f - . <<'EOF'
+    ln -fsv /etc "${BATS_TMPDIR}/symlink-to-etc"
+    run build_ -t tmpimg -f - "$BATS_TMPDIR" <<'EOF'
 FROM alpine:3.17
-COPY fixtures/symlink-to-tmp .
+COPY ./symlink-to-etc .
 EOF
     echo "$output"
     [[ $status -ne 0 ]]
@@ -1143,7 +1144,7 @@ EOF
     # Some sources found.
     run build_ -t tmpimg -f - . <<'EOF'
 FROM alpine:3.17
-COPY fixtures/README doesnotexist .
+COPY Makefile.am doesnotexist .
 EOF
     echo "$output"
     [[ $status -ne 0 ]]
@@ -1152,7 +1153,7 @@ EOF
     # No context with Dockerfile on stdin by context “-”
     run build_ -t tmpimg - <<'EOF'
 FROM alpine:3.17
-COPY fixtures/README .
+COPY Makefile.am .
 EOF
     echo "$output"
     [[ $status -ne 0 ]]

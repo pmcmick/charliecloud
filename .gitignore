@@ -30,7 +30,6 @@ a.out
 /test/build/30_doctest-auto.bats
 /test/docs-sane
 /test/doctest
-/test/fixtures/symlink-to-tmp
 /test/gitlab.com/matrix.yml
 /test/force-auto
 /test/force-auto.bats

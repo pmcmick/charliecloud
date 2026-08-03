@@ -264,7 +264,6 @@ find ./examples ./test -type f -a \( \
      -o -path ./examples/chtest/printns \
      -o -path ./examples/spack/packages.yaml \
      -o -path ./examples/spack/libfuse.patch \
-     -o -path ./test/fixtures/README \
      -o -path ./test/gitlab.com/curlrc \
      -o -path ./test/gitlab.com/images-build \
      -o -path ./test/gitlab.com/images-manifest \
@@ -334,8 +333,7 @@ find . -type f -a \( \
      -o -path './.vscode/*' \
      -o -path './misc/m4/*.m4' \
      -o -path './packaging/debian/*' \
-     -o -path ./LICENSE \
-     -o -path ./test/fixtures/empty-file \) | sort > /tmp/loc.ignored
+     -o -path ./LICENSE \) | sort > /tmp/loc.ignored
 echo
 echo "*** IGNORED ***"
 cat /tmp/loc.ignored

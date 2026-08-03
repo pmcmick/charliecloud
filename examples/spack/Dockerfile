@@ -1,48 +1,53 @@
-# ch-test-scope: full
-FROM almalinux:8
+# ch-test-scope: standard
+
+# I know Spack is used more on Red Hat systems but I don’t want to debug both
+# RPM and Spack. 😭
+FROM debian:trixie
 
 # Note: Spack is a bit of an odd duck testing wise. Because it’s a package
 # manager, the key tests we want are to install stuff (this includes the Spack
 # test suite), and those don’t make sense at run time. Thus, most of what we
 # care about is here in the Dockerfile, and test.bats just has a few
 # trivialities.
+
+RUN apt-get update && apt-get -y upgrade
+
+# Packages to build Spack and install Charliecloud. Generated mostly with
+# trial and error but with some reference to the Spack Ubuntu recipe [1].
 #
-# bzip, file, patch, unzip, and which are packages needed to install
-# Charliecloud with Spack. These are in Spack’s Docker example [2] but are not
-# documented as prerequisites [1]. texinfo is an undocumented dependency of
-# Spack’s m4, and that package is in PowerTools, which we enable using sed(1)
-# to avoid installing the config-manager DNF plugin.
-#
-# autoconf, git, openssl, pkg-config, python3, fuse3-libs, fuse3-devel, are
-# packages that are typically installed on systems. Thus we install them outside
-# of Spack and rely them as externals to speed up the build process.
-#
-# [1]: https://spack.readthedocs.io/en/latest/getting_started.html
-# [2]: https://spack.readthedocs.io/en/latest/workflows.html#using-spack-to-create-docker-images
-RUN sed -Ei 's/enabled=0/enabled=1/' \
-        /etc/yum.repos.d/almalinux-powertools.repo
-RUN dnf install -y --setopt=install_weak_deps=false \
-                autoconf \
-                automake \
-                bzip2 \
-                gcc \
-                gcc-c++ \
-                git \
-                gnupg2-smime \
-                file \
-                fuse3-devel \
-                fuse3-libs \
-                make \
-                patch \
-                pkg-config \
-                python38 \
-                texinfo \
-                unzip \
-                which \
- && dnf clean all
+# [1]: https://github.com/spack/spack/blob/e2c57453/share/spack/templates/container/ubuntu_2404.dockerfile
+RUN apt-get install -y autoconf \
+                       automake \
+                       bats \
+                       g++ \
+                       gcc \
+                       git \
+                       fuse3 \
+                       lbzip2 \
+                       libcjson-dev \
+                       libgc-dev \
+                       libfuse3-dev \
+                       liblzma-dev \
+                       liblz4-dev \
+                       liblzo2-dev \
+                       libzstd-dev \
+                       libssl-dev \
+                       libtool \
+                       make \
+                       pkgconf \
+                       python-is-python3 \
+                       python3-apt \
+                       python3-pip \
+                       python3-requests \
+                       python3-sphinx \
+                       python3-sphinx-rtd-theme \
+                       python3-yaml \
+                       rsync \
+                       unzip \
+                       zlib1g-dev
 
 # Certain Spack packages (e.g., tar) puke if they detect themselves being
-# configured as UID 0. This is the override. See issue #540 and [2].
+# configured as UID 0. This is the override. See issue #540.
 ARG FORCE_UNSAFE_CONFIGURE=1
 
 # Install Spack. This follows the documented procedure to run it out of the
@@ -54,43 +59,64 @@ ARG FORCE_UNSAFE_CONFIGURE=1
 # or the latest released version. Using develop catches problems earlier, but
 # that branch has a LOT more churn and some of the problems might not occur in
 # a released version. I expect the right choice will change over time.
-ARG SPACK_REPO=https://github.com/spack/spack
-#RUN git clone --depth 1 $SPACK_REPO  # tip of develop; faster clone
-RUN git clone $SPACK_REPO && cd spack && git checkout releases/latest  # slow
+RUN git clone --depth 1 --branch releases/latest https://github.com/spack/spack
 RUN cd spack && git status && git rev-parse --short HEAD
 
-# Copy our Spack package file; by relying on external packages already installed
-# by the container we expedite the spack install process. We do this using
-# Spacks config hierarchy, e.g., /etc/spack; however, this file could also be
-# placed in the user $HOME/.spack directory.
-COPY packages.yaml /etc/spack/
+# We want to use a fair number of Spack packages as “external” to improve
+# build time. Spack. Spack has a “spack external find” command, but it’s
+# unreliable. First, packages have to add support manually [1]. Second, some
+# packages that seem like they should be detected are not. This Python script
+# uses Debian package information to build a defensible packages.yaml for the
+# packages that “external find” doesn’t find.
+#
+# [1]: https://spack.readthedocs.io/en/latest/packaging_guide_advanced.html#make-package-findable
+COPY packages-fix.py /spack
+RUN mkdir -p /etc/spack \
+ && python /spack/packages-fix.py bats:bats \
+                                  libcjson-dev:cjson \
+                                  libfuse3-dev:libfuse \
+                                  libgc-dev:bdw-gc \
+                                  liblzma-dev:xz \
+                                  liblz4-dev:lz4 \
+                                  liblzo2-dev:lzo \
+                                  libzstd-dev:zstd \
+                                  python3-requests:py-requests \
+                                  python3-sphinx:py-sphinx \
+                                  python3-sphinx-rtd-theme:py-sphinx-rtd-theme \
+                                  rsync:rsync \
+    > /etc/spack/packages.yaml \
+ && cat /etc/spack/packages.yaml
 
-# Apply a patch that resolves issues with Charliecloud 0.35 finding the
-# Squashfuse ll.h header. Remove after https://github.com/spack/spack/pull/43374
-# is merged and included in the latest spack release.
-COPY libfuse.patch /
-RUN patch -p 0 < libfuse.patch
+# Set up Spack.
+#
+# The instructions say to source a ... large ... shell script [1]. AFAICT,
+# what we actually need from that is a couple of environment variables.
+#
+# [1]: https://spack.readthedocs.io/en/v1.2.0/getting_started.html
+ENV SPACK_ROOT=/spack
+ENV PATH=/spack/bin:$PATH
+RUN command -v spack
+RUN spack --version
+RUN spack repo update
+RUN spack compiler find --scope system \
+ && spack external find --scope system --not-buildable
 
-# Test some basic commands and install Charliecloud.
-# Kludge: here we specify an older python sphinx rtd_theme version because
-# newer default version, 0.5.0, introduces a dependency on node-js which doesn’t
-# appear to build on gcc 4.8 or gcc 8.3
-# (see: https://github.com/spack/spack/issues/19310).
-RUN source /spack/share/spack/setup-env.sh \
-    && spack --version \
-    && spack env create ch \
-    && spack env activate ch \
-    && spack compiler find \
-    && spack compiler list --scope=system \
-    && spack compiler list --scope=user \
-    && spack compilers \
-    && spack add charliecloud +docs +squashfuse ^py-sphinx-rtd-theme@0.4.3 \
-    && spack concretize --fresh --force \
-    && spack env depfile -o Makefile \
-    && make -j $(nproc) SPACK_COLOR=always \
-    && spack load charliecloud \
-    && ch-run --version \
-    && ldd $(which ch-run)
+# Install Charliecloud in a Spack environment.
+#
+# NOTE: The output of “concretize” is useful for externalizing dependencies.
+RUN spack env create ch \
+ && eval $(spack env activate --sh ch) \
+ && spack add charliecloud@main +docs \
+ && spack concretize
+
+RUN eval $(spack env activate --sh ch) \
+ && spack install --fail-fast
+
+RUN eval $(spack env activate --sh ch) \
+ && eval $(spack load --sh charliecloud) \
+ && command -v ch-run \
+ && ldd $(command -v ch-run) \
+ && ch-run --version
 
 # Clean up.
 RUN /spack/bin/spack clean --all

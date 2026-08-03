@@ -82,9 +82,9 @@ workflow:
       else
           export PATH=$PWD/bin:$PATH
       fi
-    # Mount a generous tmpfs to put our image builder 💩 in.
-    #- if [[ $(id -u) -ne 0 ]]; alias mount='sudo mount'; fi
-    #- mount -t tmpfs -o size=50% weirdal /var/tmp
+    # Put a weird symlink in /tmp to annoy Spack and possibly other directory
+    # traversal bugs (#2142).
+    - ln -s /proc /tmp
     # Print various useful information about the job.
     - info.sh
 

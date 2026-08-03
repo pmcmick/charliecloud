@@ -499,13 +499,13 @@ EOF
 
 @test 'ch-image build --bind' {
     ch-image --no-cache build -t tmpimg -f - \
-             -b "${PWD}/fixtures" -b ./fixtures:/mnt/0 . <<EOF
+             -b "${PWD}" -b .:/mnt/0 . <<EOF
 FROM alpine:3.17
 RUN mount
-RUN ls -lR '${PWD}/fixtures'
-RUN test -f '${PWD}/fixtures/empty-file'
+RUN ls -lR '${PWD}'
+RUN test -f '${PWD}/common.bash'
 RUN ls -lR /mnt/0
-RUN test -f /mnt/0/empty-file
+RUN test -f /mnt/0/common.bash
 EOF
 }
 

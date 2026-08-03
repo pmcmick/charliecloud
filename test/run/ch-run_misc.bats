@@ -959,17 +959,17 @@ EOF
     [[ $output = *"can't stat mount point: /doesnotexist: No such file or directory"* ]]
 
     # mount point is a file
-    run ch-run -m ./fixtures/README "$ch_timg" -- /bin/true
+    run ch-run -m ./common.bash "$ch_timg" -- /bin/true
     echo "$output"
     [[ $status -ne 0 ]]
-    [[ $output = *'not a directory: '*'/fixtures/README'* ]]
+    [[ $output = *'not a directory: '*'/common.bash'* ]]
 
     # image is file but not sqfs
-    run ch-run -vv ./fixtures/README -- /bin/true
+    run ch-run -vv ./common.bash -- /bin/true
     echo "$output"
     [[ $status -eq $CH_ERR_MISC ]]
-    [[ $output = *'magic expected: 6873 7173; actual: 596f 7520'* ]]
-    [[ $output = *'unknown image type: '*'/fixtures/README'* ]]
+    [[ $output = *'magic expected: 6873 7173;'* ]]
+    [[ $output = *'unknown image type: '*'/common.bash'* ]]
 
     # image is a broken sqfs
     sq_tmp="$BATS_TMPDIR"/b0rken.sqfs

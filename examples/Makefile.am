@@ -78,6 +78,7 @@ seccomp/Dockerfile \
 seccomp/mknods.c \
 seccomp/test.bats \
 spack/Dockerfile \
+spack/packages-fix.py \
 spark/Dockerfile \
 spark/slurm.sh
 

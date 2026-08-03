@@ -26,8 +26,6 @@ build/50_localregistry.bats \
 build/50_misc.bats \
 build/99_cleanup.bats \
 common.bash \
-fixtures/empty-file \
-fixtures/README \
 make-auto.d/build.bats.in \
 make-auto.d/build_custom.bats.in \
 make-auto.d/builder_to_archive.bats.in \
@@ -89,17 +87,7 @@ nobase_test_DATA += build/30_doctest-auto.bats
 build/30_doctest-auto.bats: doctest-auto
 	./$< > $@
 endif
-# See comment about symlinks in examples/Makefile.am.
-all-local:
-	ln -fTs /tmp fixtures/symlink-to-tmp
-clean-local:
-	rm -f fixtures/symlink-to-tmp
-install-data-hook:
-	$(MKDIR_P) $(DESTDIR)$(testdir)/fixtures
-	ln -fTs /tmp $(DESTDIR)$(testdir)/fixtures/symlink-to-tmp
 uninstall-hook:
-	rm -f $(DESTDIR)$(testdir)/fixtures/symlink-to-tmp
-	rmdir $(DESTDIR)$(testdir)/fixtures || true
 	rmdir $$(find $(pkglibexecdir) -type d | sort -r)
 endif
 EXTRA_DIST = $(testfiles) \
