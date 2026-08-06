@@ -546,8 +546,11 @@ tar_out_validate () {
     case $1 in
         *.tar.gz|*.tgz)
             ;;
+        *.tar)
+            FATAL "uncompressed tar (.tar) not supported, use .tar.gz or .tgz"
+            ;;
         *)
-            FATAL "only gzipped tar output (.tar.gz or .tgz) supported"
+            WARNING "output filename is not .tar.gz or .tgz, converting anyway"
             ;;
     esac
     parent_validate "$1"
@@ -733,6 +736,19 @@ tar_ () {
 #
 # [1]: https://www.gnu.org/software/tar/manual/tar.html#gzip
 tar_decompress_arg () {
+    # First try to detect magic number in file header for gzip
+    magic=$(od -N6 -tx1 -An "$1" | tr -d ' ')
+    case $magic in
+        1f8b*) # .tar.gz
+            echo z
+            return
+            ;;
+        fd377a585a00*) # .tar.xz
+            echo J
+            return
+            ;;
+    esac
+
     case $1 in
         *.tar)
             echo

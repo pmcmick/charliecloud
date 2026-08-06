@@ -97,6 +97,7 @@ void bind_merge(const char *src, const char *dst, const char *newroot,
                 bool missing_ok, const char *scratch);
 void bind_mounts(const struct bind *binds, const char *newroot,
                  unsigned long flags, const char * scratch);
+char **entrypoint_cmd_hook(char **argv);
 void join_begin(const char *join_tag);
 void join_end(int join_ct);
 void mounts_setup(struct container *c);
@@ -108,7 +109,8 @@ void passwd_setup(const struct container *c);
 void pivot(struct container *c);
 void sem_timedwait_relative(sem_t *sem, int timeout);
 void tmpfs_mount(const char *dst, const char *newroot, const char *data);
-
+char **user_command(const char *entrypoint_path, const char *cmd_path,
+                      char **user_argv);
 
 /** Functions **/
 
@@ -286,6 +288,82 @@ void bind_mounts(const struct bind *binds, const char *newroot,
    for (int i = 0; binds[i].src != NULL; i++)
       bind_mount(binds[i].src, binds[i].dst, newroot,
                  binds[i].flags | moreflags, scratch);
+}
+
+/** Resolve ENTRYPOINT, CMD, and user arguments into a single command.
+
+    ENTRYPOINT is always used if specified. CMD provides default arguments.
+    CMD is overridden if user arguments are provided. At least one of
+    ENTRYPOINT, CMD, or user arguments must be present.
+
+    @param entrypoint_path Path to file containing the ENTRYPOINT arguments.
+    @param cmd_path        Path to file containing the CMD arguments.
+    @param user_argv       User arguments from command line.
+
+    @returns NULL terminated combined ENTRYPOINT, CMD, and user arguments.
+             Exits fatally if no ENTRYPOINT, CMD, or user arg was specified.*/
+char **user_command(const char *entrypoint_path, const char *cmd_path,
+                        char **user_argv)
+{
+   char **entrypoint = NULL;
+   char **cmd = NULL;
+   int entrypoint_len = 0;
+   int cmd_len = 0;
+   char **combined_argv = NULL;
+   int total_args_len = 0;
+   int user_argv_len = list_count(user_argv, sizeof(char *));
+
+   entrypoint = list_from_file(entrypoint_path);
+   cmd = list_from_file(cmd_path);
+
+   entrypoint_len = list_count(entrypoint, sizeof(char*));
+   cmd_len = list_count(cmd, sizeof(char*));
+
+   // if there are user args, override CMD
+   if (user_argv_len > 0) {
+      cmd_len = 0;
+   }
+
+   total_args_len = entrypoint_len + cmd_len + user_argv_len;
+   Tf_(total_args_len > 0, "No CMD, ENTRYPOINT, or command specified");
+
+   // copy entrypoint arguments
+   list_cat((void**)&combined_argv, entrypoint, sizeof(char*));
+   if (user_argv_len == 0)  // no user args, use CMD
+      list_cat((void**)&combined_argv, cmd, sizeof(char*));
+   else                     // user args override CMD
+      list_cat((void**)&combined_argv, user_argv, sizeof(char*));
+
+   return combined_argv;
+}
+
+/** Resolve the ENTRYPOINT, CMD, and user args inside container.
+
+    @param argv Arguments in ch-run following the "--", e.g. "ch-run image -- -
+               [args...]". If @p argv[0] is "-", opt into combining ENTRYPOINT
+               and CMD.
+
+    @returns Combined ENTRYPOINT, CMD, and user args. If  @p argv does not begin
+             with "-", then return @p argv. */
+char **entrypoint_cmd_hook(char **argv)
+{
+   const char *entrypoint_path = "/ch/entrypoint";
+   const char *cmd_path = "/ch/cmd";
+   int arg_len = list_count(argv, sizeof(char *));
+   char **user_argv_cmd = argv;
+
+   // Opt into ENTRYPOINT/CMD
+   if (arg_len < 1 || !streq(argv[0], "-"))
+      return argv;
+
+   // Strip the leading "-" argument and combine the remaining args with
+   // ENTRYPOINT and CMD. The substitution happens in user_command().
+   arg_len--;
+   user_argv_cmd++;
+
+   return user_command(entrypoint_path,
+                           cmd_path,
+                           user_argv_cmd);
 }
 
 /* Set up new namespaces or join existing namespaces. */
@@ -733,18 +811,18 @@ noreturn run_user_command(struct container *c, char *argv[])
       Zfe (chdir(c->initial_dir), "can't cd to %s", c->initial_dir);
    cenv_set(c, "PWD", getcwd_ch());
 
-   VERBOSE("executing: %s", argv_to_string(argv));
-
    Zfe (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "can't set no_new_privs");
    if (verbose < LL_INFO)
-      T_e (freopen("/dev/null", "w", stdout));
+   T_e (freopen("/dev/null", "w", stdout));
    if (verbose < LL_STDERR)
-      T_e (freopen("/dev/null", "w", stderr));
+   T_e (freopen("/dev/null", "w", stderr));
    mem_log("usrx");
    if (cenv_get(c, "PATH"))
-      Z__ (setenv("PATH", cenv_get(c, "PATH"), true));
+   Z__ (setenv("PATH", cenv_get(c, "PATH"), true));
    else
-      Z__ (unsetenv("PATH"));
+   Z__ (unsetenv("PATH"));
+   argv = entrypoint_cmd_hook(argv);
+   VERBOSE("executing: %s", argv_to_string(argv));
    execvpe_ch(argv[0], argv, c->environ);
 }
 

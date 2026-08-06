@@ -243,6 +243,18 @@ prerequisites_ok () {
     fi
 }
 
+run_ () {
+    case $CH_TEST_BUILDER in
+        ch-image)
+            "$ch_bin"/ch-run -v "$@"
+            ;;
+        *)  # Docker not yet implemented
+            printf 'invalid builder: %s\n' "$CH_TEST_BUILDER" >&2
+            exit 1
+            ;;
+    esac
+}
+
 scope () {
     if [[ -n $ch_one_test ]]; then
         # Ignore scope if a single test is given.

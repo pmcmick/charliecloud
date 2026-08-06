@@ -416,9 +416,15 @@ EOF
     "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "TAR_OPTIONS": "--no-same-owner"
   },
-  "cmd": [],
+  "cmd": [
+    "bar",
+    "baz"
+  ],
   "cwd": "/mnt",
-  "entrypoint": [],
+  "entrypoint": [
+    "/bin/echo",
+    "foo"
+  ],
   "env": {
     "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "ch_bar": "bar-ev",

@@ -72,6 +72,7 @@ sotest/sotest
 CLEANFILES = $(sobuilts) \
              docs-sane \
              doctest build/30_doctest-auto.bats \
+				 entrypoint-cmd-auto build/55_entrypoint-cmd-auto.bats \
              force-auto force-auto.bats \
              make-perms-test order-py
 
@@ -86,6 +87,9 @@ force-auto.bats: force-auto
 nobase_test_DATA += build/30_doctest-auto.bats
 build/30_doctest-auto.bats: doctest-auto
 	./$< > $@
+nobase_test_DATA += build/55_entrypoint-cmd.bats
+build/55_entrypoint-cmd.bats: entrypoint-cmd-auto
+	./$< > $@
 endif
 uninstall-hook:
 	rmdir $$(find $(pkglibexecdir) -type d | sort -r)
@@ -94,13 +98,14 @@ EXTRA_DIST = $(testfiles) \
              $(testfiles_exec) \
              docs-sane.py.in \
              doctest.py.in \
+				 entrypoint-cmd-auto.py.in \
              force-auto.py.in \
              make-perms-test.py.in \
              order-py.py.in
 EXTRA_SCRIPTS = $(sobuilts)
 
 ## Python scripts - need text processing
-docs-sane doctest force-auto make-perms-test order-py: %: %.py.in
+docs-sane doctest entrypoint-cmd-auto force-auto make-perms-test order-py: %: %.py.in
 	rm -f $@
 	sed -E 's|%PYTHON_SHEBANG%|@PYTHON_SHEBANG@|' < $< > $@
 	chmod +rx,-w $@  # respects umask

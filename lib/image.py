@@ -4,6 +4,7 @@ import datetime
 import json
 import os
 import re
+import struct
 import sys
 import tarfile
 
@@ -70,7 +71,7 @@ WORDE: /[^ \t\n]/+
 
 IR_PATH_COMPONENT: /[a-z0-9_.-]+/
 
-_string_list: "[" _WS? STRING_QUOTED ( "," _WS? STRING_QUOTED )* _WS? "]"
+_string_list: "[" _WS? (STRING_QUOTED ( "," _WS? STRING_QUOTED )* _WS?)? "]"
 
 _WSH: /[ \t]/+                   // sequence of horizontal whitespace
 _LINE_CONTINUE: "\\" _WSH? "\n"  // line continuation
@@ -323,12 +324,15 @@ class Image:
 
    def metadata_config_entrypoint_cmd(self):
       def format_args(arg, metadata):
-        """Format ENTRYPOINT and CMD to null-delim string"""
-        if isinstance(arg, str):
+         """Format ENTRYPOINT and CMD to LV (length-value) format"""
+         if isinstance(arg, str):
             arg = metadata["shell"] + [arg]
-        if arg:
-            return "\0".join(arg) + "\0"
-        return None
+         MAGIC = b"angi"
+         data = MAGIC
+         for a in arg:
+            encoded = a.encode("utf-8")
+            data += struct.pack(">I", len(encoded)) + encoded
+         return data
 
       path_entrypoint = self.metadata_path // "entrypoint"
       path_cmd = self.metadata_path // "cmd"
@@ -336,10 +340,8 @@ class Image:
       entrypoint_data = format_args(self.metadata.get("entrypoint", []), self.metadata)
       cmd_data = format_args(self.metadata.get("cmd", []), self.metadata)
 
-      if entrypoint_data:
-         path_entrypoint.file_write(entrypoint_data)
-      if cmd_data:
-         path_cmd.file_write(cmd_data)
+      path_entrypoint.file_write(entrypoint_data)
+      path_cmd.file_write(cmd_data)
 
    def metadata_init(self):
       "Initialize empty metadata structure."
@@ -399,8 +401,12 @@ class Image:
          ch.FATAL("config missing key 'config'")
       # architecture
       set_("arch", "architecture")
+      # cmd
+      set_("cmd", "config", "Cmd")
       # $CWD
       set_("cwd", "config", "WorkingDir")
+      # entrypoint
+      set_("entrypoint", "config", "Entrypoint")
       # environment
       env = get("config", "Env")
       if (env is not None):

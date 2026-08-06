@@ -4,8 +4,11 @@
 #include "config.h"
 
 #include <argp.h>
+#include <fcntl.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "all.h"
@@ -54,12 +57,9 @@ struct log_color_synonym {
 /** Function prototypes **/
 
 bool getenv_first(char **array, char **name, char **value);
-char **combine_cmd_args(const char *entrypoint_path, const char *cmd_path,
-                        char **c_argv, int argv_len);
 void hooks_env_install(struct args *args);
 int join_ct(int cli_ct);
 char *join_tag(char *cli_tag);
-char **entrypoint_cmd_args_parse(const char *path);
 void parse_env(struct env_option **opts, enum env_option_type opt, char *arg);
 int parse_int(char *s, bool extra_ok, char *error_tag);
 static error_t parse_opt(int key, char *arg, struct argp_state *state);
@@ -177,12 +177,8 @@ int main(int argc, char *argv[])
 {
    bool argp_help_fmt_set;
    struct args args;
-   int arg_len;
    int arg_next;
    char ** c_argv;
-   char ** c_argv_cmd;
-   char *cmd_path = NULL;
-   char *entrypoint_path = NULL;
 
    // early init
    privs_verify_invoking();
@@ -304,24 +300,6 @@ int main(int argc, char *argv[])
    for (int i = 0; i < argc - arg_next; i++)
       c_argv[i] = argv[i + arg_next];
 
-   // Substitute args `ch-run img -- - [args, ...]`
-   arg_len = argc - arg_next;
-   c_argv_cmd = c_argv;
-   if (arg_len >= 1 && streq(c_argv[0], "-")){
-      arg_len --;
-      c_argv_cmd ++;
-   }
-
-   if (args.c.newroot != NULL) {
-      entrypoint_path = path_join(args.c.newroot, "ch/entrypoint");
-      cmd_path = path_join(args.c.newroot, "ch/cmd");
-      c_argv = combine_cmd_args(
-         entrypoint_path,
-         cmd_path,
-         c_argv_cmd,
-         arg_len);
-   }
-
    host_tmp = getenv_df("TMPDIR", "/tmp");  // global in misc.c
 
    VERBOSE("verbosity: %d", verbose);
@@ -350,50 +328,6 @@ int main(int argc, char *argv[])
 }
 
 /** Supporting functions **/
-
-/* Read and combine ENTRYPOINT, CMD, and user arguments into a single command.
-   At least one ENTRYPOINT, CMD, or user argument must be provided.
-   ENTRYPOINT is always used if specified, CMD provides default arguments which
-   can be overridden if user arguments are provided.
-*/
-char **combine_cmd_args(const char *entrypoint_path, const char *cmd_path,
-                        char **c_argv, int argv_len)
-{
-   char **entrypoint = NULL;
-   char **cmd = NULL;
-   int entrypoint_len = 0;
-   int cmd_len = 0;
-   char **combined_argv = NULL;
-   int total_args_len = 0;
-
-   entrypoint = entrypoint_cmd_args_parse(entrypoint_path);
-   cmd = entrypoint_cmd_args_parse(cmd_path);
-
-   entrypoint_len = list_count(entrypoint, sizeof(char*));
-   cmd_len = list_count(cmd, sizeof(char*));
-
-   // combine entrypoint and cmd
-   if (argv_len > 0){
-      cmd_len = 0;
-   }
-
-   total_args_len = entrypoint_len + cmd_len + argv_len;
-   Tfe(total_args_len > 0, "No CMD, ENTRYPOINT, or command specified \
-      (total_args_len=%d)", total_args_len);
-
-   // copy entrypoint arguments
-   list_cat((void**)&combined_argv, entrypoint, sizeof(char*));
-   if (argv_len == 0){
-      // copy command arguments if argc args don't exist
-      list_cat((void**)&combined_argv, cmd, sizeof(char*));
-   }
-   else{
-      // override cmd with argc arguments
-      list_cat((void**)&combined_argv, c_argv, sizeof(char*));
-   }
-
-   return combined_argv;
-}
 
 /* Set the default environment variables that come before the user-specified
    environment changes. d must be NULL. */
@@ -546,28 +480,6 @@ char *join_tag(char *cli_tag)
 end:
    Tfe (tag[0] != '\0', "join: peer group tag cannot be empty string");
    return tag;
-}
-
-// Parse entrypoint/cmd arguments
-char **entrypoint_cmd_args_parse(const char* path) {
-   FILE *fp;
-
-   if (path == NULL)
-      return NULL;
-
-   fp = fopen(path, "rb");
-   if (fp == NULL) {
-      return NULL;
-   }
-
-   char **args = NULL;
-   char *token = NULL;
-
-   while ((token = getdelim_ch(fp, '\0'))) {
-      list_append((void**)&args, &token, sizeof(char*));
-   }
-   fclose(fp);
-   return args;
 }
 
 /* Parse an integer string arg and return the result. If an error occurs,

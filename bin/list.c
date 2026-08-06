@@ -175,6 +175,56 @@ void list_dedup_strings(char **ar)
    }
 }
 
+/** Parse elements from a file into a list using LV (length-value) format.
+    Read the length value in big-endian form consistently across CPU
+    architectures.
+
+   <4-byte magic number> denotes the start of the file
+   <4-byte length of the argument>
+   <argument of that many bytes>
+   ... repeated
+
+   @param path  Path to file.
+
+   @returns List of argument strings, or an empty list if the file does not
+   exist. Exit fatally on errors. */
+char **list_from_file(const char *path)
+{
+   FILE *fp;
+   size_t n;
+   char **args = list_new(0, sizeof(char *));
+   uint32_t len;
+   char len_buf[4];
+   char magic[4]; // 4 bytes not a string
+   char expected_magic[4] = {'a', 'n', 'g', 'i'};
+   fp = fopen(path, "rb");
+   if (fp == NULL) {
+      if (errno == ENOENT)
+         return list_new(0, sizeof(char *));  // no file
+      FATAL (errno, "can't open: %s", path);
+   }
+
+   // Read magic 4-byte token from start of file
+   Tfe(fread(magic, 1, 4, fp) == 4,
+   "file is too short to have a magic numebr: %s", path);
+   Tfe (memcmp(magic, expected_magic, 4) == 0,
+   "file magic expected: %x%x%x%x; actual: %x%x%x%x",
+   expected_magic[0], expected_magic[1], expected_magic[2], expected_magic[3],
+   magic[0], magic[1], magic[2], magic[3]);
+
+   while ((n = fread(len_buf, 1, 4, fp)) != 0) {
+      Tfe(n == 4, "file was truncated or corrupt: %s", path);
+      len = (uint32_t) len_buf[0] << 24 | (uint32_t) len_buf[1] << 16 |
+            (uint32_t) len_buf[2] << 8  | (uint32_t) len_buf[3];
+      char *arg = malloc_ch(len+1, 0);
+      Tfe(fread(arg, 1, len, fp) == len, "corrupt argument data: %s", path);
+      arg[len] = '\0';
+      list_append((void**)&args, &arg, sizeof(char*));
+   }
+   fclose(fp);
+   return args;
+}
+
 /* Return a pointer to a new, empty zero-terminated array containing elements
    of size size, with room for ct elements without re-allocation. The latter
    allows to pre-allocate an arbitrary number of slots in the list, which can

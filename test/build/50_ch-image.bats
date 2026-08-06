@@ -230,9 +230,15 @@ EOF
     touch "${fixtures}/nonempty/bin/foo"
     cat <<'EOF' > "${fixtures}/nonempty/ch/metadata.json"
 { "arch": "corn",
-  "cmd": [],
+  "cmd": [
+    "bar",
+    "baz"
+  ],
   "cwd": "/",
-  "entrypoint": [],
+  "entrypoint": [
+    "/bin/echo",
+    "foo"
+  ],
   "env": {},
   "labels": {},
   "shell": [
@@ -566,9 +572,15 @@ EOF
     "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "TAR_OPTIONS": "--no-same-owner"
   },
-  "cmd": [],
+  "cmd": [
+    "bar",
+    "baz"
+  ],
   "cwd": "/usr",
-  "entrypoint": [],
+  "entrypoint": [
+    "/bin/echo",
+    "foo"
+  ],
   "env": {
     "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "ch_bar": "bar-ev",

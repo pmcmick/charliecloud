@@ -1,0 +1,230 @@
+#!%PYTHON_SHEBANG%
+
+# This script generates, on stdout, a BATS file to exercise the numerous
+# combinations of ENTRYPOINT, CMD, and command-line user command.
+
+import dataclasses
+import enum
+import functools
+import json
+import shlex
+import subprocess
+import sys
+import typing
+
+# Set to “false” to fail all the tests, so you can examine the output.
+end_cmd = "" # + "false"
+
+# Just cache all properties.
+property = functools.cached_property
+
+
+class Truthy_Enum(enum.Enum):
+   def __bool__(self):
+      return bool(self.value)
+
+@enum.unique
+class CLI_COMMAND(Truthy_Enum):
+   ABSENT = list()
+   CLASSIC = ["echo", "clnh"]
+   HYPHEN_ONE = ["-"]
+   HYPHEN_MANY = ["-", "echo", "claa"]
+
+@enum.unique
+class ENTRYPOINT(Truthy_Enum):
+   ABSENT = list()
+   EXEC = ["echo", "epex"]
+   SHELL = "echo epsh"
+
+@enum.unique
+class CMD(Truthy_Enum):
+   ABSENT = list()
+   EXEC = ["echo", "cmex"]
+   SHELL = "echo cmsh"
+
+
+### Main ###
+
+def main():
+   print("load ../common")
+   for cc in CLI_COMMAND:
+      for ep in ENTRYPOINT:
+         for cm in CMD:
+            # We don’t normally use f-strings, but this is too many arguments
+            # to reasonably use for for %-formatting without mapping keys
+            # (e.g. “%(foo)s”), and mapping keys can’t do attribute traversal.
+            # Note double curly brackets for the literal characters.
+            #
+            # We also don’t know the test parameters (e.g. $CH_TEST_PACK_FMT)
+            # at build time; hence conditionals hairier in shell.
+            t = Test_Case(cc.value, ep.value, cm.value)
+            print(f"""\n
+# NOTE: Not actually tested for builders other than ch-image.
+@test 'user command CLI:{cc.name} ENTRYPOINT:{ep.name} CMD:{cm.name}' {{
+   scope standard
+   cd "$BATS_TMPDIR"
+   echo '*** inputs ***'
+   echo "cli:           {t.cli_command}"
+   echo "entrypoint:    {t.entrypoint}"
+   echo "cmd:           {t.cmd}"
+   echo "requested:     {t.ec_requested}"
+   echo "explicitly:    {t.ec_req_explicit}"
+   echo "               -----------------------------------------------------"
+   echo "user command:  {t.user_command}"
+   echo "expecting:     {t.output_re}"
+   echo
+   echo '*** building ***'
+   build_ -t tmpimg -f - . <<EOF
+FROM alpine:3.17
+{t.entrypoint_inst}
+{t.cmd_inst}
+EOF
+   echo
+   echo '*** exporting ***'
+   # Export the image to the current pack format to make sure the metadata
+   # makes it through, assuming we are using ch-image, which is the only
+   # builder that knows how to run an exported image. See e.g. #2097.
+   if [[ $CH_TEST_BUILDER == ch-image ]]; then
+      packfmt=${{CH_TEST_PACK_FMT%%-*}}
+      rm -rf epcmd.img epcmd.pack
+      ch-convert -i ch-image -o "$packfmt" tmpimg epcmd.img
+      if [[ ${{CH_TEST_PACK_FMT##*-}} == unpack ]]; then
+         mv epcmd.img epcmd.pack
+         ch-convert -i "$packfmt" -o dir epcmd.pack epcmd.img
+      fi
+   fi
+   # Run the image (both formats).
+   for img in tmpimg ./epcmd.img; do
+      echo
+      echo "*** running: $img ***"
+      if [[ $img == tmpimg || $CH_TEST_BUILDER == ch-image ]]; then
+         run run_ $img --{t.cl_arg_string}
+         echo "$output"
+         echo "exit status: $status"
+         [[ $status -eq {t.exit_code} ]]
+         echo "$output" | grep -Eq {t.output_re}
+         # Only Charliecloud knows how to log the user command executed.
+         if [[ $CH_TEST_BUILDER == ch-image && $status -eq 0 ]]; then
+            echo "$output" | grep -Eq {t.user_command_re}
+         fi
+      fi
+   done
+{end_cmd}
+}}""")
+            #sys.exit(0)
+
+
+### Classes ###
+
+@dataclasses.dataclass
+class Test_Case:
+
+   # note: args and order for generated __init__()
+   cli_command:      list[str]        # user command from CLI (raw)
+   entrypoint:       typing.Union[str, list[str]]  # content of ENTRYPOINT instruction
+   cmd:              typing.Union[str, list[str]]  # content of CMD instruction
+
+   @staticmethod
+   def execify(args):
+      """Ensure Dockerfile instruction args are actually a list by translating
+         shell form if needed (step 5 in the docs TL;DR)."""
+      if (isinstance(args, str)):
+         # WARNING: Does not currently respect SHELL.
+         args = ["/bin/sh", "-c", args]
+      return args
+
+   @property
+   def cl_arg_string(self):
+      """String to append to the ch-run(1) command line after “--”. This goes
+         through the usual shell parsing drama. May be the empty string."""
+      cmd = shlex.join(self.cli_command)
+      return " " + cmd if cmd else ""
+
+   @property
+   def cli_command_actual(self):
+      "User command from CLI with leading hyphen stripped, if any."
+      if (self.cli_command and self.cli_command[0] == "-"):
+         return self.cli_command[1:]
+      else:
+         return self.cli_command
+
+   @property
+   def cmd_inst(self):
+      return self.instruction("CMD", self.cmd)
+
+   @property
+   def ec_req_explicit(self):
+      "True if ENTRYPOINT/CMD requested explicitly with a hyphen."
+      return (self.cli_command and self.cli_command[0] == "-")
+
+   @property
+   def ec_requested(self):
+      "True if ENTRYPOINT/CMD requested."
+      return (self.cli_command and self.cli_command[0] == "-")
+
+   @property
+   def entrypoint_inst(self):
+      return self.instruction("ENTRYPOINT", self.entrypoint)
+
+   @property
+   def exit_code(self):
+      "Exit code of container run for the test case."
+      return 0 if self.user_command else 31
+
+   @property
+   def output_re(self):
+      "Regex that should match stderr/stdout of user command."
+      if (not self.user_command):  # error
+         if (self.ec_req_explicit):
+            return shlex.quote("error: No CMD, ENTRYPOINT, or command specified")
+         else:
+            return shlex.quote("error: IMAGE and/or COMMAND not specified")
+      else:
+         # Because we know all the user commands are echo(1), just run it (on
+         # the host) to get the desired output.
+         cp = subprocess.run(self.user_command, capture_output=True)
+         return shlex.quote("^" + cp.stdout.decode("UTF-8").rstrip())
+
+   @property
+   def user_command(self):
+      "Independently computed user command, as a list, or empty list on error."
+      # (3) fore comes from ENTRYPOINT.
+      if (self.ec_requested and self.entrypoint):
+         fore = self.execify(self.entrypoint)
+      else:
+         fore = list()
+      # (4) aft comes from command line or CMD.
+      if (self.cli_command_actual):
+         aft = self.cli_command_actual
+      elif (self.ec_requested):
+         aft = self.execify(self.cmd)  # possibly empty
+      else:
+         aft = list()
+      # (1) Containerized command is a list of one or more strings, and
+      # (2) that list is a concatenation of two sublists, fore and aft.
+      return fore + aft
+
+   @property
+   def user_command_re(self):
+      """Regex that should match the user command logged by the runtime, e.g.
+         with “ch-run -v”. Note this only works with ch-run(1) currently."""
+      # argv_to_string() in str.c quotes args with double quotes but shlex.join
+      # uses single quotes, so we use replace() to swap them to pass these
+      # specific tests.
+      uc = shlex.join(self.user_command).replace("'", '"')
+      uc = shlex.quote(r"^ch-run\[[0-9]+\]: executing: %s" % uc)
+      return uc
+
+   def instruction(self, name, arguments):
+      if (isinstance(arguments, str)):
+         return "%s %s" % (name, arguments)
+      elif (len(arguments) == 0):
+         return "%s []" % name
+      else:
+         return "%s %s" % (name, json.dumps(arguments))  # need JSON quoting?
+
+
+### Bootstrap ###
+
+if (__name__ == "__main__"):
+   main()
