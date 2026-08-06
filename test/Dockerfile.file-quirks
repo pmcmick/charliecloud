@@ -143,3 +143,17 @@ RUN ln -s doesnotexist link_b0rken \
  && ln -s /test link_imageonly
 # List.
 RUN ls -l
+
+
+## Symlinks with too many up-levels (#2144).
+
+RUN echo uptarget > uptarget \
+ && ln -s /../test/uptarget /test/uplink-abs1 \
+ && ln -s /../../test/uptarget /test/uplink-abs2 \
+ && ln -s ../../usr/../test/uptarget /test/uplink-over1 \
+ && ln -s ../../test/uptarget /test/uplink-rel1 \
+ && ln -s ../../../test/uptarget /test/uplink-rel2 \
+ && ln -s ../usr/../../test/uptarget /test/uplink-over2 \
+ && ln -s ../test/uptarget /test/uplink-valid1 \
+ && ln -s ../usr/../test/uptarget /test/uplink-valid2
+RUN ls -l

@@ -381,8 +381,6 @@ class Path(os.PathLike):
       parts.pop(0)  # rm base
       return ["." + i for i in parts]
 
-
-
    def exists(self, links=False):
       """Return True if I exist, False otherwise. Iff links, follow symlinks.
 
@@ -681,6 +679,53 @@ class Path(os.PathLike):
       if (self.trailed_p):
          ret.path += "/"
       return ret
+
+   @property
+   def normalized(self):
+      """Return a copy of myself with no-ops removed, specifically duplicate
+         slashes, “.”, and redundant “..”. Same as `os.path.normpath()` and is
+         also a string-only operation.
+
+         Relative paths stay relative; absolute paths stay absolute. Note that
+         non-redundant up-levels remain and will all be at the beginning of
+         the path. For example:
+
+            # examples from os.path.normpath()
+            >>> Path("a//b").normalized
+            Path('a/b')
+            >>> Path("a/b/").normalized
+            Path('a/b')
+            >>> Path("a/./b").normalized
+            Path('a/b')
+            >>> Path("a/foo/../b").normalized
+            Path('a/b')
+
+            # our examples
+            >>> Path("../a/b").normalized
+            Path('../a/b')
+            >>> Path("a/../b").normalized
+            Path('b')
+            >>> Path("/../a/b").normalized
+            Path('/a/b')
+            >>> Path("a/foo/../../b").normalized
+            Path('b')
+            >>> Path("/a/foo/../../b").normalized
+            Path('/b')
+            >>> Path("a/foo/../../../b").normalized
+            Path('../b')
+            >>> Path("/a/foo/../../../b").normalized
+            Path('/b')
+
+         See also _tidy()."""
+      new = Path(os.path.normpath(self.path))
+      # validate no internal up-levels
+      non_up_seen = False
+      for i in new.parts:
+         if (non_up_seen):
+            assert (i != "..")
+         elif (i != ".."):
+            non_up_seen = True
+      return new
 
    @property
    def root_p(self):
@@ -1136,6 +1181,58 @@ class Path(os.PathLike):
                             + suffix
                             + ("/" if self.trailed_p else ""))
 
+   def uplinks_clamp(self, src):
+      """Return a copy of self with up-links clamped such that if appended to
+         src (i.e., if self is a link located at src), it does not ascend out
+         of the directory containing src. That is, assume src is an absolute
+         path and implement the POSIX behavior that `/..` is a no-op. src must
+         already be normalized and self must be a relative path. The returned
+         copy may also be normalized.
+
+         This is used to prevent links from climbing out of the image. It is a
+         string-only operation.
+
+         For example:
+
+            >>> src = Path("a/link")
+            >>> Path("c").uplinks_clamp(src)    # /a/link -> /a/c
+            Path('c')
+            >>> Path("./c").uplinks_clamp(src)  # /a/link -> /a/c
+            Path('c')
+            >>> Path("../d").uplinks_clamp(src)
+            Path('../d')
+            >>> Path("../../e").uplinks_clamp(src)
+            Path('../e')
+            >>> Path("../../../f").uplinks_clamp(src)
+            Path('../f')
+            >>> Path("../g/../../h").uplinks_clamp(src)
+            Path('../h')
+            >>> Path("../i/../../../j").uplinks_clamp(src)
+            Path('../j')
+            >>> Path("../../a/k").uplinks_clamp(src)
+            Path('../a/k')
+
+            >>> Path("").uplinks_clamp(src)
+            Path('.')
+            >>> Path("/z").uplinks_clamp(src)
+            Traceback (most recent call last):
+               ...
+            ValueError: self is not relative: /z
+
+            >>> Path("../../test/uptarget").uplinks_clamp(Path("test/uplink-rel1"))
+            Path('../test/uptarget')"""
+      if (src != src.normalized):
+         raise ValueError("src is not normalized: %s" % src)
+      if (self.is_absolute()):
+         raise ValueError("self is not relative: %s" % self)
+      tgt_parts = self.normalized.parts
+      uplevel_ct = 0
+      while len(tgt_parts) > 0 and tgt_parts[0] == "..":
+         tgt_parts.pop(0)
+         uplevel_ct += 1
+      uplevel_ct = min(len(src.parent), uplevel_ct)  # clamp
+      return self.__class__(*([".."] * uplevel_ct + tgt_parts))
+
 
 class Storage:
 
@@ -1402,11 +1499,12 @@ class TarFile(tarfile.TarFile):
          fixed, fix it; if not, abort the program."""
       src = Path(ti.name)
       tgt = Path(ti.linkname)
+      tgt_orig = tgt
       fix_ct = 0
       # Empty target not allowed; have to check string b/c "" -> Path(".").
-      if (len(ti.linkname) == 0):
+      if (len(tgt) == 0):
          ch.FATAL("rejecting link with empty target: %s: %s" % (tb, ti.name))
-      # Fix absolute link targets.
+      # Change absolute target to relative.
       if (tgt.is_absolute()):
          if (ti.issym()):
             # Change symlinks to relative for correct interpretation inside or
@@ -1420,13 +1518,18 @@ class TarFile(tarfile.TarFile):
             new = tgt.relative_to("/")
          else:
             assert False, "not a link"
-         ch.DEBUG("absolute %s: %s -> %s: changing target to: %s"
-               % (kind, src, tgt, new))
+         ch.DEBUG(  "%s: %s: absolute target %s now relative %s"
+                  % (kind, src, tgt_orig, new))
          tgt = new
-         fix_ct = 1
-      # Reject links that climb out of image (FIXME: repair instead).
-      if (".." in os.path.normpath(src // tgt).split("/")):
-         ch.FATAL("rejecting too many up-levels: %s: %s -> %s" % (tb, src, tgt))
+         fix_ct += 1
+      # Clean up excess up-levels. We know that src has no up-levels because
+      # that was already checked in Image.validate_members().
+      new = tgt.uplinks_clamp(src)
+      if (new != tgt):
+         ch.WARNING(  "%s: normalized/clamped link target %s to %s"
+                    % (src, tgt_orig, new))
+         tgt = new
+         fix_ct += 1
       # Done.
       ti.linkname = str(tgt)
       return fix_ct

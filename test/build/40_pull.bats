@@ -256,14 +256,25 @@ EOF
 }
 
 @test 'pull image with quirky files' {
-    arch_exclude aarch64  # test image not available
-    arch_exclude ppc64le  # test image not available
     # Validate that layers replace symlinks correctly. See
-    # test/Dockerfile.symlink and issues #819 & #825.
+    # test/Dockerfile.file-quirks and issues #819, #825, #2144.
 
+    version=2026-08-04
     CH_IMAGE_STORAGE=$BATS_TMPDIR/pull-quirks
-    img="${CH_IMAGE_STORAGE}/img/charliecloud%file-quirks+2020-10-21"
-    ch-image pull -vvv charliecloud/file-quirks:2020-10-21
+    run ch-image pull --no-cache --arch=yolo \
+                      charliecloud/file-quirks:"$version"
+    echo "$output"
+    [[ $status -eq 0 ]]
+    cat <<'EOF' | diff -u - <(echo "$output" | grep -F clamped | sort -u)
+warning: test/uplink-abs1: normalized/clamped link target /../test/uptarget to ../test/uptarget
+warning: test/uplink-abs2: normalized/clamped link target /../../test/uptarget to ../test/uptarget
+warning: test/uplink-over1: normalized/clamped link target ../../usr/../test/uptarget to ../test/uptarget
+warning: test/uplink-over2: normalized/clamped link target ../usr/../../test/uptarget to ../test/uptarget
+warning: test/uplink-rel1: normalized/clamped link target ../../test/uptarget to ../test/uptarget
+warning: test/uplink-rel2: normalized/clamped link target ../../../test/uptarget to ../test/uptarget
+warning: test/uplink-valid2: normalized/clamped link target ../usr/../test/uptarget to ../test/uptarget
+EOF
+    img="${CH_IMAGE_STORAGE}/img/charliecloud%file-quirks+${version}"
     ls -lh "${img}/test"
 
     output_expected=$(cat <<'EOF'
@@ -283,6 +294,15 @@ regular file   'sf_target'
 symbolic link  'ss_link' -> 'ss_target2'
 regular file   'ss_target1'
 regular file   'ss_target2'
+symbolic link  'uplink-abs1' -> '../test/uptarget'
+symbolic link  'uplink-abs2' -> '../test/uptarget'
+symbolic link  'uplink-over1' -> '../test/uptarget'
+symbolic link  'uplink-over2' -> '../test/uptarget'
+symbolic link  'uplink-rel1' -> '../test/uptarget'
+symbolic link  'uplink-rel2' -> '../test/uptarget'
+symbolic link  'uplink-valid1' -> '../test/uptarget'
+symbolic link  'uplink-valid2' -> '../test/uptarget'
+regular file   'uptarget'
 EOF
 )
 

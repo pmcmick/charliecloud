@@ -648,7 +648,7 @@ class Image:
             ch.WARNING("layer %d/%d: %s: ignored %d devices and/or FIFOs"
                     % (i, len(layers), lh[:7], dev_ct))
          if (link_fix_ct > 0):
-            ch.INFO("layer %d/%d: %s: changed %d absolute symbolic and/or hard links to relative"
+            ch.INFO("layer %d/%d: %s: %d symbolic and/or hard link repairs"
                     % (i, len(layers), lh[:7], link_fix_ct))
 
    def whiteout_rm_prefix(self, layers, max_i, prefix):

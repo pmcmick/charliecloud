@@ -111,6 +111,7 @@ Who is responsible?
 
 Contributors:
 
+* Aidan Bergeman <aidanb@lanl.gov>
 * Richard Berger <rberger@lanl.gov>
 * Lucas Caudill <lcaudill@lanl.gov>
 * Rusty Davis <rustyd@lanl.gov>
