@@ -1501,8 +1501,8 @@ class TarFile(tarfile.TarFile):
       tgt = Path(ti.linkname)
       tgt_orig = tgt
       fix_ct = 0
-      # Empty target not allowed; have to check string b/c "" -> Path(".").
-      if (len(tgt) == 0):
+      # Empty target not allowed; must check string b/c "" -> Path(".").
+      if (len(ti.linkname) == 0):
          ch.FATAL("rejecting link with empty target: %s: %s" % (tb, ti.name))
       # Change absolute target to relative.
       if (tgt.is_absolute()):

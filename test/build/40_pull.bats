@@ -259,7 +259,7 @@ EOF
     # Validate that layers replace symlinks correctly. See
     # test/Dockerfile.file-quirks and issues #819, #825, #2144.
 
-    version=2026-08-04
+    version=2026-08-20
     CH_IMAGE_STORAGE=$BATS_TMPDIR/pull-quirks
     run ch-image pull --no-cache --arch=yolo \
                       charliecloud/file-quirks:"$version"
@@ -284,6 +284,8 @@ regular file   'ds_target'
 directory      'fd_member'
 symbolic link  'fs_link' -> 'fs_target'
 regular file   'fs_target'
+symbolic link  'link-dot-abs' -> '../test'
+symbolic link  'link-dot-rel' -> '.'
 symbolic link  'link_b0rken' -> 'doesnotexist'
 symbolic link  'link_imageonly' -> '../test'
 symbolic link  'link_self' -> 'link_self'

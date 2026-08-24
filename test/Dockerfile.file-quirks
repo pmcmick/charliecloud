@@ -157,3 +157,9 @@ RUN echo uptarget > uptarget \
  && ln -s ../test/uptarget /test/uplink-valid1 \
  && ln -s ../usr/../test/uptarget /test/uplink-valid2
 RUN ls -l
+
+## Symlink pointing to its own containing directory (#2150).
+
+RUN ln -s . link-dot-rel \
+ && ln -s /test link-dot-abs
+RUN ls -l
