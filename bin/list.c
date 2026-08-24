@@ -206,7 +206,7 @@ char **list_from_file(const char *path)
 
    // Read magic 4-byte token from start of file
    Tfe(fread(magic, 1, 4, fp) == 4,
-   "file is too short to have a magic numebr: %s", path);
+   "file is too short to have a magic number: %s", path);
    Tfe (memcmp(magic, expected_magic, 4) == 0,
    "file magic expected: %x%x%x%x; actual: %x%x%x%x",
    expected_magic[0], expected_magic[1], expected_magic[2], expected_magic[3],

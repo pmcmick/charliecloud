@@ -72,7 +72,7 @@ sotest/sotest
 CLEANFILES = $(sobuilts) \
              docs-sane \
              doctest build/30_doctest-auto.bats \
-				 entrypoint-cmd-auto build/55_entrypoint-cmd-auto.bats \
+				 entrypoint-cmd-auto build/55_entrypoint-cmd.bats \
              force-auto force-auto.bats \
              make-perms-test order-py
 
