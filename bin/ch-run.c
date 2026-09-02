@@ -262,12 +262,13 @@ int main(int argc, char *argv[])
    }
    args.c.img_ref = argv[arg_next++];
    T__ (args.c.img_ref != NULL);
-   args.c.newroot = realpath_ch(args.c.newroot);
    args.storage_dir = realpath_ch(args.storage_dir);
+   args.c.newroot = realpath_ch(args.c.newroot);
    args.c.type = image_type(args.c.img_ref, args.storage_dir);
 
    switch (args.c.type) {
    case IMG_DIRECTORY:
+   case IMG_HOST:
       if (args.c.newroot != NULL)  // --mount was set
          WARNING("--mount invalid with directory image, ignoring");
       args.c.newroot = realpath_ch(args.c.img_ref);
@@ -330,8 +331,8 @@ int main(int argc, char *argv[])
 /** Supporting functions **/
 
 /* Set the default environment variables that come before the user-specified
-   environment changes. d must be NULL. */
-void hook_envs_def_first(struct container *c, void *d)
+   environment changes, but only for non-host images. d must be NULL. */
+void hook_envs_def_first_nonhost(struct container *c, void *d)
 {
    char *vold;
    T__ (d == NULL);
@@ -353,6 +354,13 @@ void hook_envs_def_first(struct container *c, void *d)
 
    // Unset.
    cenv_unset(c, "TMPDIR");
+}
+
+/* Set the default environment variables that come before the user changes,
+for all image types. d must be NULL. */
+void hook_envs_def_first_all(struct container *c, void *d)
+{
+   T__ (d == NULL);
    cenv_unset(c, "GC_MARKERS");
 }
 
@@ -367,8 +375,11 @@ void hook_envs_def_last(struct container *c, void *d)
 /* Install hooks for environment variable changes. */
 void hooks_env_install(struct args *args)
 {
+   if (args->c.type != IMG_HOST)
+      hook_add(&args->c.hooks_all, HOOK_DUP_FAIL,
+               "env-def-first-nonhost", hook_envs_def_first_nonhost, NULL);
    hook_add(&args->c.hooks_all, HOOK_DUP_FAIL,
-            "env-def-first", hook_envs_def_first, NULL);
+            "env-def-first-all", hook_envs_def_first_all, NULL);
 
    for (int i = 0; args->env_options[i].opt != ENV_END; i++) {
       char *name = NULL;
@@ -609,7 +620,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
 #ifdef HAVE_JSON
    case -19: // --cdi-dirs
       Tf_ (strlen(arg) > 0, "--cdi-dirs: PATHS must be non-empty");
-      args->cdi.spec_dirs = list_new_strings(':', arg);
+      args->cdi.spec_dirs = list_new_colon(arg);
       break;
 #endif
    case -20: // --color

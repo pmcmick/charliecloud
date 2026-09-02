@@ -573,7 +573,7 @@ char **cdi_spec_dirs_default()
    char *dirs = getenv("CH_RUN_CDI_DIRS");
    if (!dirs)
       dirs = "/etc/cdi:/var/run/cdi";
-   return list_new_strings(':', dirs);
+   return list_new_colon(dirs);
 }
 
 void cdiPC_cdiVersion(cJSON *tree, struct cdi_spec *spec)

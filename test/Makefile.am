@@ -33,6 +33,8 @@ make-auto.d/unpack.bats.in \
 registry-config.yml \
 run/build-rpms.bats \
 run/ch-fromhost.bats \
+run/ch-run_bind.bats \
+run/ch-run_env.bats \
 run/ch-run_escalated.bats \
 run/ch-run_isolation.bats \
 run/ch-run_join.bats \

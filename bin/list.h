@@ -1,12 +1,12 @@
 /* Copyright © Charliecloud contributors.
 
-   Facilities for typed, heap or stack arrays terminated by an all-zeroes
+   Facilities for typed heap or stack arrays terminated by an all-zeroes
    element. These are convenient to use because they are normal arrays and
    compatible with lots of APIs. They also eliminate the need for a wrapper
    struct that remembers anything, e.g. number and/or size of elements, and
-   generic containers are very hard in C. Disadvantages do include
-   (1) all-zero elements cannot be stored, (2) aggressive typecasting is often
-   needed, (3) the size of elements must be separately managed.
+   generic containers are hard in C. Disadvantages do include (1) all-zero
+   elements cannot be stored, (2) aggressive typecasting is often needed,
+   (3) the size of elements must be separately managed.
 
    Use these lists in Charliecloud unless there is a good justification
    otherwise. (Note that performance is unlikely to be an issue at the lengths
@@ -53,6 +53,7 @@ void *list_copy(void *src, size_t size);
 size_t list_count(void *ar, size_t size);
 void list_dedup_strings(char **ar);
 char **list_from_file(const char *path);
-void *list_new_strings(char delim, const char *s);
+void *list_new_colon(const char *s);
+void *list_new_delim(char delim, const char *s);
 void *list_new(size_t ct, size_t size);
 char *list_stringify(void *list, char delim);

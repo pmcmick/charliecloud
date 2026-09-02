@@ -24,9 +24,8 @@ setcap helpers, even when mounting SquashFS images with FUSE.
 Arguments:
 
 :code:`IMAGE`
-  Container image to use. Can be (1) a path to a directory, (2) the name of an
-  image in :code:`ch-image` storage (e.g. :code:`example.com:5050/foo`) or, if
-  the proper support is enabled, (3) a SquashFS archive.
+  Container image to use. This can be in several formats; see section “Image
+  format” below.
 
 :code:`COMMAND` / :code:`ARGn`
   Program to run inside the container, with its zero or more arguments. If
@@ -689,10 +688,16 @@ corresponding output (after the arrow).
 Image format
 ============
 
-:code:`ch-run` supports two different image formats.
+:code:`ch-run` supports multiple image formats. All of these are are in the
+end a directory that contains a Linux filesystem tree, but there are different
+ways to create that directory. The format of an image is detected
+automatically.
 
-The first is a simple directory that contains a Linux filesystem tree. This
-can be accomplished by:
+Directory
+---------
+
+Plain directory on most any filesystem. This can be accomplished by, for
+example:
 
 * :code:`ch-convert` directly from :code:`ch-image` or another builder to a
   directory.
@@ -706,12 +711,32 @@ can be accomplished by:
 
 * Any other workflow that produces an appropriate directory tree.
 
-The second is a SquashFS image archive mounted internally by :code:`ch-run`,
-available if it’s linked with the optional :code:`libsquashfuse_ll` shared
-library. :code:`ch-run` mounts the image filesystem, services all FUSE
-requests, and unmounts it, all within :code:`ch-run`. By default, we use a
-multi-threaded FUSE; for single-threaded say :code:`--fuse-single`. See
-:code:`--mount` above to set the mount point location.
+Named image in storage directory
+--------------------------------
+
+Images in the storage directory can be run by name, without export. For
+example:
+
+.. code-block:: console
+
+  $ ch-image pull example.com:5050/foo
+  $ ch-run example.com:5050/foo -- echo hello
+  hello
+
+Note that these images, while plain directories, cannot be run by path, and
+:code:`--write` is not permitted. This is so Charliecloud can keep its storage
+directory consistent.
+
+SquashFS
+--------
+
+Packed and compressed image as a SquashFS archive, mounted internally by
+:code:`ch-run`. This is available if :code:`ch-run` is linked with the
+optional :code:`libsquashfuse_ll` shared library. :code:`ch-run` mounts the
+image filesystem, services all FUSE requests, and unmounts it, all within
+:code:`ch-run`. By default, we use a multi-threaded FUSE; for single-threaded
+say :code:`--fuse-single`. See :code:`--mount` above to set the mount point
+location.
 
 Like other FUSE implementations, Charliecloud calls the :code:`fusermount3(1)`
 utility to mount the SquashFS filesystem. However, **this executable does not
@@ -732,6 +757,38 @@ value-add over the standard, unwrapped commands.
    unmounted from underneath them. In this case, the workaround is to
    mount/unmount using external tools. We expect to remove this limitation in
    a future version.
+
+Host
+----
+
+Providing :code:`/` as the image gives a container that looks exactly like the
+host. This is useful if you want the altered view provided by a container but
+do not need to provide a new image. These “images” are special in several
+ways:
+
+#. :code:`ch-run` does not pivot into the container, i.e.,
+   :code:`pivot_root(2)` and its accompanying dance are skipped.
+
+#. Environment variables :code:`$HOME`, :code:`$PATH` and :code:`$TMPDIR` are
+   left unchanged.
+
+#. Filesystems already mounted stay mounted. (This is not actually different,
+   but a normal image is unlikely to have anything mounted.)
+
+#. Default bind-mounts are skipped, because these make host directories
+   available inside the container, which isn’t needed as the host filesystem
+   tree is already set up.
+
+#. :code:`--no-passwd` is implied as we can just use the host’s
+   :code:`/etc/passwd` and :code:`/etc/group`.
+
+#. Only the root filesystem is re-mounted read-only (unless :code:`--write` is
+   given). That is, this image mode can’t be used to provide a read-only mode
+   of the whole system.
+
+#. Conversely, :code:`--write-fake` intercepts writes to the entire host
+   filesystem tree, not just the root filesystem. :code:`--bind` will restore
+   writeability for specified subtrees.
 
 
 Host files and directories available in container via bind mounts
@@ -1111,7 +1168,11 @@ environment is to pass through the host environment unaltered. From this
 starting point, the environment is altered in this order:
 
 #. :code:`$HOME`, :code:`$PATH`, and :code:`$TMPDIR` are adjusted to avoid
-   common breakage (see below).
+   common breakage (see below), unless the image is :code:`/` (i.e. image type
+   host).
+
+#. :code:`$GC_MARKERS` is unset, as it can confuse the :code:`libgc` garbage
+   collector.
 
 #. User-specified changes are executed in the order they appear on the command
    line (i.e., :code:`-d`/:code:`--devices`, :code:`--device`,
@@ -1123,15 +1184,21 @@ starting point, the environment is altered in this order:
 Built-in environment changes
 ----------------------------
 
-Prior to user changes, i.e. can be altered by the user:
+Prior to user changes, i.e. these can be set otherwise with :code:`--set-env`
+or other environment variable flags:
 
 :code:`$HOME`
-  If :code:`--home` is specified, then your home directory is bind-mounted
-  into the guest at :code:`/home/$USER`. If you also have a different home
-  directory path on the host, an inherited :code:`$HOME` will be incorrect
-  inside the guest, which confuses lots of software, notably Spack. Thus, with
-  :code:`--home`, :code:`$HOME` is set to :code:`/home/$USER` (by default, it
-  is unchanged.)
+  :code:`ch-run` assumes that the host :code:`$HOME` is unlikely to be correct
+  for the container. An incorrect :code:`$HOME` confuses a lot of software,
+  notably Spack. It therefore guesses:
+
+  * If :code:`--home` is specified, then your home directory is bind-mounted
+    into the guest at :code:`/home/$USER`, and :code:`$HOME` is set to the
+    same value.
+
+  * Otherwise, set it to :code:`/root` if that directory exists in the image.
+
+  * Otherwise, set it to :code:`/`.
 
 :code:`$PATH`
   We append :code:`/bin` to :code:`$PATH` if it’s not already present. This is

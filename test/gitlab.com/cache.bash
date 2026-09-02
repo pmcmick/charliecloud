@@ -10,6 +10,25 @@
 
 . "$(dirname "$0")"/base.bash
 
+
+# Wrapper for oras(1) to retry on failure. See: #2151
+oras-retry () {
+    attempt=0
+    while true; do
+        attempt=$((attempt + 1))
+        if oras "$@"; then
+            break
+        fi
+        if [[ $attempt -ge 6 ]]; then
+            echo "oras failed too many times (attempt $attempt); giving up" 1>&2
+            break
+        fi
+        echo "oras failed (attempt $attempt); will try again" 1>&2
+        sleep 5
+    done
+}
+
+
 cd / || exit 1
 job=$(echo "$CI_JOB_GROUP_NAME" | sed -E 's|^([^@]+)(@.*)$|\1|')
 pack_dir_include=yes
@@ -60,14 +79,14 @@ fi
 case $mode in
 save)
     ch-image build-cache --gc               # maybe saves a lot of space
-    oras push -v --artifact-type="$artifact_type" "$ref" "${saved_dirs[@]}"
+    oras-retry push --artifact-type="$artifact_type" "$ref" "${saved_dirs[@]}"
     ;;
 restore)
     ch-image list                           # init storage dir
     for d in "${saved_dirs[@]}"; do
         rm -Rf "$d"
     done
-    oras pull -v "$ref"
+    oras pull "$ref"
     ;;
 *)
     echo "invalid mode: $mode" 1>&2

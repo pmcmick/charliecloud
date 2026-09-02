@@ -145,6 +145,10 @@ cray_ofi_or_skip () {
     fi
 }
 
+demand-overlayfs () {
+    ch-run --feature=overlayfs || skip 'no unpriv overlayfs'
+}
+
 env_require () {
     if [[ -z ${!1} ]]; then
         printf '$%s is empty or not set\n\n' "$1" >&2

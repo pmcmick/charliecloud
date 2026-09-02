@@ -437,25 +437,28 @@ bool path_subdir_p(const char *base, const char *path)
 
 /** Canonicalize @p path and return the result.
 
-    1. Remove all trailing slashes.
-    2. Replace repeated slashes with a single slash.
-    3. Remove no-op components:
-       a. All single dots (“.”).
-       b. Double dots not preceded by the beginning of the path.
+       1. Remove all trailing slashes.
+       2. Replace repeated slashes with a single slash.
+       3. Remove no-op components:
+          a. All single dots (“.”).
+          b. Double dots not preceded by the beginning of the path.
 
-    @p path must contain at least one non-empty component. */
+    Notable corner cases:
+
+       * @p path may not be a null pointer or the empty string.
+       * If @p path contains only no-op components, the result is “.”. */
 char *path_tidy(const char *path)
 {
    char **cs;
    char *path_new;
-   int nonempty_ct;
-   bool absolute_p = (path[0] == '/');
+   T__ (path != NULL && strlen(path) > 0);
 
-   // Split path into components. This cleans up the slashes, i.e. 1 and 2,
-   // but also deletes any leading slash. Therefore, paths consisting of
-   // solely the root directory (“/”) will come back as an empty list.
-   cs = list_new_strings('/', path);
-   T__ (absolute_p || cs[0] != NULL);
+   // Split path into components. This cleans up the slashes, i.e. operations
+   // 1 and 2. Absolute paths will start with an empty string. Path that end
+   // in “/”, which we want to ignore, will end with an empty string; we
+   // remove that later. Empty strings cannot appear elsewhere in the list.
+   cs = list_new_delim('/', path);
+   T__ (list_count(cs, sizeof(char *)) > 0);
 
    // Find all up-components that have a corresponding down-component and
    // replace both with dots.
@@ -468,19 +471,26 @@ char *path_tidy(const char *path)
                break;
             }
 
-   // Re-join the components, skipping “.”, i.e. 3a.
+   // Concatenate the components, each followed with “/”, but skipping “.”,
+   // i.e. operation 3a. Because absolute paths start with the empty string,
+   // we get a leading slash in that case. The resulting string ends with one
+   // or two slashes, depending on whether the input ended in slash.
    path_new = "";
-   nonempty_ct = 0;
    for (int i = 0; cs[i] != NULL; i++)
-      if (!streq(cs[i], ".")) {
-         nonempty_ct++;
-         path_new = cats(3, path_new, "/", cs[i]);  // path_join() calls us
-      }
-   T__ (absolute_p || nonempty_ct > 0);
+      if (!streq(cs[i], "."))
+         path_new = cats(3, path_new, cs[i], "/");  // path_join() calls us
 
-   // Skip leading slash if relative.
-   if (!absolute_p)
-      path_new++;
+   // Remove all trailing slashes except in position zero, because that would
+   // convert a path containing only “/” into the empty string.
+   for (int i = strlen(path_new) - 1; i >= 1; i--)
+      if (path_new[i] == '/')
+         path_new[i] = '\0';
+      else
+         break;
+
+   // If we ended up with the empty string, change to “.”.
+   if (strlen(path_new) == 0)
+      return ".";
 
    return path_new;
 }
@@ -519,7 +529,7 @@ char *realpath_ch(const char *path)
          break;
       } else {  // realpath(3) failed; go up one level and try again
          char *base;
-         T__ (!streq(ok, "/"));  // hosed if realpath(3) fails on “/”
+         T__ (!streq(ok, "/"));  // we are hosed if realpath(3) fails on “/”
          path_split(ok, &ok, &base);
          not = path_join(base, not);
       }

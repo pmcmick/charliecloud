@@ -268,6 +268,7 @@ void bind_mount(const char *src, const char *dst, const char *newroot,
    dst_fullc = realpath_ch(dst_full);
    Tf_ (path_subdir_p(newrootc, dst_fullc),
         "can't bind: %s not subdirectory of %s", dst_fullc, newrootc);
+   DEBUG("bind-mounting %s at %s", src, dst_fullc);
 
    // add to mkdirs() deny-list if appropriate
    if (!streq(newroot, "/"))  // don't record if newroot is "/"
@@ -474,7 +475,7 @@ enum img_type image_type(const char *ref, const char *storage_dir)
 
    // If ref is the path to a directory, then it’s a directory.
    if (S_ISDIR(st.st_mode))
-      return IMG_DIRECTORY;
+      return (streq(ref, "/") ? IMG_HOST : IMG_DIRECTORY);
 
    // Now we know it’s file-like enough to read. See if it has the SquashFS
    // magic number.
@@ -569,16 +570,22 @@ void mounts_setup(struct container *c)
 {
    char *nr_parent, *mkdir_scratch;
 
-   VERBOSE("creating container filesystem tree");
    LOG_IDS;
-   mkdir_scratch = NULL;
-   path_split(c->newroot, &nr_parent, NULL);
+   if (c->type == IMG_HOST)
+      VERBOSE("host is image, using existing filesystem tree");
+   else {
+      VERBOSE("creating container filesystem tree");
+      mkdir_scratch = NULL;
+      path_split(c->newroot, &nr_parent, NULL);
+   }
 
    // Claim new root for this namespace. Despite MS_REC, we do need both calls
    // to avoid pivot_root(2) failing with EBUSY later.
-   DEBUG("claiming new root for this namespace");
-   bind_mount(c->newroot, c->newroot, "/", MS_PRIVATE, NULL);
-   bind_mount(nr_parent, nr_parent, "/", MS_PRIVATE, NULL);
+   if (c->type != IMG_HOST) {
+      DEBUG("claiming new root for this namespace");
+      bind_mount(c->newroot, c->newroot, "/", MS_PRIVATE, NULL);
+      bind_mount(nr_parent, nr_parent, "/", MS_PRIVATE, NULL);
+   }
    // Re-mount new root read-only unless --write or already read-only.
    if (!c->writable && !(access(c->newroot, W_OK) == -1 && errno == EROFS)) {
       unsigned long flags =   path_mount_flags(c->newroot)
@@ -613,23 +620,24 @@ void mounts_setup(struct container *c)
            "can't overlay: %s, %s", c->newroot, options);
       VERBOSE("newroot updated: %s", c->newroot);
    }
-   DEBUG("starting bind-mounts");
-   // Bind-mount default files and directories.
-   bind_mounts(BINDS_DEFAULT, c->newroot, MS_RDONLY, NULL);
-   // /etc/passwd and /etc/group.
-   if (!c->private_passwd)
-      passwd_setup(c);
-   // Container /tmp.
-   if (c->private_tmp) {
-      tmpfs_mount("/tmp", c->newroot, NULL);
-   } else {
-      bind_mount(host_tmp, "/tmp", c->newroot, 0, NULL);
-   }
-   // Bind-mount user’s home directory at /home/$USER if requested.
-   if (c->host_home) {
-      T__ (c->overlay_size != NULL);
-      bind_mount(c->host_home, cat("/home/", username), c->newroot,
-                 BD_DST_CREATE, mkdir_scratch);
+   if (c->type != IMG_HOST) {
+      // Bind-mount default files and directories.
+      bind_mounts(BINDS_DEFAULT, c->newroot, MS_RDONLY, NULL);
+      // /etc/passwd and /etc/group.
+      if (!c->private_passwd)
+         passwd_setup(c);
+      // Container /tmp.
+      if (c->private_tmp) {
+         tmpfs_mount("/tmp", c->newroot, NULL);
+      } else {
+         bind_mount(host_tmp, "/tmp", c->newroot, 0, NULL);
+      }
+      // Bind-mount user’s home directory at /home/$USER if requested.
+      if (c->host_home) {
+         T__ (c->overlay_size != NULL);
+         bind_mount(c->host_home, cat("/home/", username), c->newroot,
+                    BD_DST_CREATE, mkdir_scratch);
+      }
    }
    // Bind-mount user-specified directories.
    bind_mounts(c->binds, c->newroot, 0, mkdir_scratch);
@@ -773,6 +781,11 @@ void passwd_setup(const struct container *c)
 void pivot(struct container *c)
 {
    char *nr_parent, *nr_base;
+
+   if (c->type == IMG_HOST) {
+      VERBOSE("host is image, skipping pivot");
+      return;
+   }
 
    VERBOSE("pivoting into container");
    path_split(c->newroot, &nr_parent, &nr_base);

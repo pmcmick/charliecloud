@@ -39,6 +39,7 @@ enum hook_dup {    // see hook_add()
 
 enum img_type {
    IMG_DIRECTORY,  // normal directory, perhaps an external mount of some kind
+   IMG_HOST,       // namespaces but no new root filesystem
    IMG_SQUASH,     // SquashFS archive file (not yet mounted)
    IMG_NAME,       // name of image in storage
    IMG_NONE,       // image type is not set yet

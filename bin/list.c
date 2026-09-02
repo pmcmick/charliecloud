@@ -237,38 +237,97 @@ void *list_new(size_t ct, size_t size)
    return malloc_zeroed((ct+1) * size, true);
 }
 
-/* Split str into tokens delimited by delim (multiple adjacent delimiters are
-   treated as one). Copy each token into a newly-allocated string buffer, and
-   return these strings as a new list.
+/** Split string on colons, ignoring empty first/last items.
 
-   The function accepts a single delimiter, not multiple like strtok(3). */
-void *list_new_strings(char delim, const char *str)
+       @param str   String to split.
+
+       @returns
+       Newly-allocated list of items, with each item also in a newly allocated
+       buffer.
+
+    This function is designed to split colon-separated path variables, `$PATH`
+    being the most well-known example, in a safe way.
+
+    @note
+    Unlike most shells, and unlike `list_new_delim()`: Empty items, including
+    at the beginning and end of the string, are ignored rather than being
+    converted to “.”. */
+void *list_new_colon(const char *str)
 {
-   char **list;
-   char *str_, *tok_state;
-   char delims[] = { delim, '\0' };
-   size_t delim_ct = 0;
+   char **src = list_new_delim(':', str);
+   char **new = list_new(list_count(src, sizeof(char *)), sizeof(char *));
 
-   // Count delimiters so we can allocate the right size list initially,
-   // avoiding one realloc() per delimiter. Note this does not account for
-   // adjacent delimiters and thus may overcount tokens, possibly wasting a
-   // small amount of memory.
-   for (int i = 0; str[i] != '\0'; i++)
-      delim_ct += (str[i] == delim ? 1 : 0);
+   for (int i = 0, j = 0; src[i] != NULL; i++) {
+      if (strlen(src[i]) != 0)
+         new[j++] = src[i];
+   }
 
-   list = list_new(delim_ct + 1, sizeof(char *));
+   return new;
+}
 
-   // Note: strtok_r(3)’s interface is rather awkward; see its man page.
-   str_ = strdup_ch(str);
-   tok_state = NULL;
-   for (int i = 0; true; i++) {
-      char *tok;
-      tok = strtok_r(str_, delims, &tok_state);
-      if (tok == NULL)
-         break;
-      T__ (i < delim_ct + 1);  // bounds check
-      list[i] = tok;
-      str_ = NULL;             // only pass actual string on first call
+
+/** Split string on a delimiter.
+
+       @param delim  Delimiter separating components. This is a single byte,
+                     not multiple deliminters in a string like @c strtok(3).
+
+       @param str    String to split.
+
+       @returns
+       Newly-allocated list of items, with each item also in a newly allocated
+       buffer. If @p str is the empty string, the result is a list of one
+       item, the empty list; if @p is NULL, the result is an empty list.
+
+    Like @c strtok(3), any sequence of delimiters is the same as a single
+    delimiter.
+
+    @note
+    This function is not fast, in fact $O(n^2)$ in the number of components,
+    because for each new component it it both calls @c realloc_ch() and counts
+    the length of the component list so far. This wastes cycles and memory but
+    simplifies the implementation. Optimization can happen later if needed.
+
+    @warning
+    Unlike @c strtok(3), delimiters at the beginning or end of a string cause
+    an empty string in the list at that position. */
+void *list_new_delim(char delim, const char *str)
+{
+   char **list = list_new(1, sizeof(char *));
+   char *byte;  // byte we are currently examining
+
+   // The only way to return an empty list is if str is NULL. At this point
+   // the list has room for one item but is empty.
+   if (str == NULL)
+      return list;
+
+   // Get a writeable copy. We’ll replace delimiters with zeroes, so all the
+   // items actually live in the same buffer.
+   byte = strdup_ch(str);
+
+   // Put the first item on the list. If str was empty, this single item is
+   // already terminated, is the empty string, and the rest of the function is
+   // a no-op.
+   list[0] = byte;
+
+   // Walk through the writeable copy byte-by-byte.
+   while (*byte != '\0') {
+      if (*byte != delim) {
+         // Still in the current item, so just advance by one byte.
+         byte++;
+      } else {
+         // Found a delimiter, so we are done with the current item. We
+         // already put is on the list, but it needs to be terminated.
+         *byte++ = '\0';
+         // Advance past any extra delmiters.
+         while (*byte == delim)
+            byte++;
+         // We are now looking at the next item, so put it on the list. If
+         // there are no more delimiters, it’s already terminated by the
+         // terminator in the input string, which causes the loop to end. If
+         // *byte is already pointing at that terminator, that’s how we get a
+         // trailing empty string.
+         list_append((void **)&list, &byte, sizeof(char *));
+      }
    }
 
    return list;
