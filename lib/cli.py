@@ -196,9 +196,6 @@ class CLI:
          if (hasattr(superclass, "name") and superclass.name):
             self.flags_add(superclass.flag_groups, stealth=(parent is not None))
 
-   def dependencies_check(self):
-      ch.dependencies_check()
-
    def flags_add(self, flag_groups, stealth=False):
       for (group, flags) in flag_groups.items():
          group = "%s options" % group if group else "options"
@@ -316,7 +313,6 @@ class CLI:
 
    def main(self):
       "Do the thing using the configuration in self.conf."
-      self.dependencies_check()
       self.storage_init()
       self.validate_main()
       self.main_real()
@@ -334,6 +330,9 @@ class CLI:
          typically to call this subcommand’s `main()`, to act on the parsed
          configuration."""
       self.c = self.parser.parse_args(args)
+      # The dependency-free flags such as --help and --version have now been
+      # processed.
+      ch.dependencies_check()
       # Some basic validations, enough to bring logging up.
       for (x,y) in INCOMPATIBLE_FLAGS:
          if (getattr(self.c, x) and getattr(self.c, y)):

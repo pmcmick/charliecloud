@@ -644,6 +644,7 @@ def init(conf):
                                     and (not conf.no_xattrs)))
    # good morning
    VERBOSE("version: %s" % version.VERSION)
+   VERBOSE("interpreter: %s" % sys.executable)
    VERBOSE("verbose level: %d %s" % (log_level.value, log_level.name))
    VERBOSE("save xattrs: %s" % str(xattrs_save))
    # signal handling

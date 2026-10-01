@@ -1,5 +1,6 @@
 import getpass
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -22,11 +23,12 @@ try:
    import requests
    import requests.auth
    import requests.exceptions
+   import requests.packages
 except ImportError:
    ch.depfails.append(("missing", 'Python module "requests"'))
    # Mock up a requests.auth module so the rest of the file parses.
-   requests = types.ModuleType("requests")
-   requests.auth = types.ModuleType("requests.auth")
+   requests = types.ModuleType("requests_fake")
+   requests.auth = types.ModuleType("requests_fake.auth")
    requests.auth.AuthBase = object
 
 
@@ -302,22 +304,34 @@ class Credentials:
             # and ch.sigterm() catches it to bail out.
             try:
                username = input("\nUsername: ")
-               # Note: getpass.getpass() is a little exciting because, rather
-               # than operating on sys.stdin, it opens /dev/tty directly [1].
-               # For example, if you said:
+               # Note: getpass.getpass() is a little exciting because:
                #
-               #  $ python -c 'import getpass; getpass.getpass()' < /dev/null
+               # 1. The echo_char argument, which I’d really like to use, was
+               #    introduced in Python 3.14 (#2152). Hence the funky test
+               #    for availability. This can probably be removed in October
+               #    2029 when 3.13 becomes EOL. I’d rather do this than go
+               #    without echo until then.
                #
-               # you might think it would fail because there is no stdin to
-               # read a password from, but lol you get the prompt anyway. This
-               # causes problems e.g. inside ch-test(1) where stdin and stdout
-               # are redirected but there’s still a controlling terminal.
+               # 2. Rather than operating on sys.stdin, it opens /dev/tty
+               #    directly [1]. For example, if you said:
                #
-               # Fortunately, input() above *does* barf if there’s no stdin,
-               # thus excepting out of this block before we call it.
+               #    $ python -c 'import getpass; getpass.getpass()' < /dev/null
+               #
+               #    you might think it would fail because there is no stdin to
+               #    read a password from, but lol you get the prompt anyway.
+               #    This causes problems e.g. inside ch-test(1) where stdin
+               #    and stdout are redirected but there’s still a controlling
+               #    terminal.
+               #
+               #    Fortunately, input() above *does* barf if there’s no stdin,
+               #    thus excepting out of this block before we call it.
                #
                # [1]: https://github.com/python/cpython/blob/c63aec69/Lib/getpass.py#L51
-               password = getpass.getpass("Password: ", echo_char="*")
+               kwargs = dict()
+               if (   "echo_char"
+                   in inspect.signature(getpass.getpass).parameters):
+                  kwargs["echo_char"] = "*"
+               password = getpass.getpass("Password: ", **kwargs)
             except EOFError:
                # Note that if stdout is legit but stdin isn’t, then the prompt
                # abpve will be printed before we fail here. That’s a bit
