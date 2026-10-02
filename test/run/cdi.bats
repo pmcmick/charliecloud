@@ -4,7 +4,6 @@ tag=CDI
 setup () {
     [[ $ch_libc = glibc ]] || skip 'glibc only'
     nvidia_json=$BATS_TMPDIR/nvidia.json
-    warn_tag='warning'
     if command -v nvidia-smi > /dev/null; then
         have_nvidia_smi=yes
     fi
@@ -78,7 +77,7 @@ nvidia_ok () {
           find / -xdev -name "*sotest*" -printf "%y: %p -> %l\n"
     echo "$output"
     [[ $status -eq 0 ]]
-    files=$(echo "$output" | grep -Fv "$warn_tag" | sed -E 's/ -> $//' | sort)
+    files=$(echo "$output" | grep -Fv "CDI:" | sed -E 's/ -> $//' | sort)
     #echo '-- actual file list --'
     #echo "$files"
     files_blessed=$(cat <<EOF
@@ -107,7 +106,7 @@ EOF
 libsotest says 8675308 incremented is 8675309
 EOF
 )
-    diff -u <(echo "$out_blessed") <(echo "$output" | grep -Fv "$warn_tag")
+    diff -u <(echo "$out_blessed") <(echo "$output" | grep -Fv "CDI:")
 }
 
 
@@ -182,7 +181,7 @@ EOF
 }
 
 
-@test "$tag: warnings" {
+@test "$tag: unknown hooks" {
     scope standard
     img_use debian_12ch
 
@@ -190,16 +189,15 @@ EOF
     echo "$output"
     [[ $status -eq 0 ]]
     out_blessed=$(cat <<'EOF'
-ch-run[XXX]: warning: CDI: ignoring unknown hook: createContainer: unknown-hook (json.c:YYY)
-ch-run[XXX]: warning: CDI: ignoring non-bind mount: /dev/sda -> /mnt/sda (json.c:YYY)
+ch-run[XXX]: CDI: ignoring unknown hook: createContainer: unknown-hook (json.c:YYY)
+ch-run[XXX]: CDI: ignoring non-bind mount: /dev/sda -> /mnt/sda (json.c:YYY)
 EOF
 )
     diff -u <(echo "$out_blessed") \
             <(  echo "$output" \
-              | grep -F "$warn_tag" \
+              | grep -F CDI: \
               | sed -E -e 's/\[[0-9]+\]/[XXX]/g' \
-                       -e 's/:[0-9]+\)$/:YYY)/g' \
-                       -e '/reprinting first/,$d' )
+                       -e 's/:[0-9]+\)$/:YYY)/g' )
 }
 
 

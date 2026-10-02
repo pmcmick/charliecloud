@@ -115,29 +115,40 @@ struct json_dispatch cdiPD_root[] = {
    { }
 };
 
-/* CDI hook dispatch table. */
+/* CDI hook dispatch table. NULL indicates ignored.
+
+   For the current nVidia drama, see:
+   https://github.com/NVIDIA/nvidia-container-toolkit/tree/main/cmd/nvidia-cdi-hook */
 struct cdi_hook_parse cdi_hooks[] = {
-   // The guest ld cache is automatically updated with the parent directory of
-   // bind destinations for shared object libraries.
-   { 2, { "nvidia-cdi-hook",    "update-ldcache" },  NULL },
-   { 3, { "nvidia-ctk", "hook", "update-ldcache" },  NULL },
+   // CUDA memory limits. We just inherit this from the host.
+   { 2, { "nvidia-cdi-hook",    "apply-cuda-memory-limits" }, NULL },
+   { 3, { "nvidia-ctk", "hook", "apply-cuda-memory-limits" }, NULL },
    // chmod(1) not needed in unprivileged containers; also this is an obsolete
    // workaround for a runc(1) bug [1].
    // [1]: https://gitlab.com/charliecloud/charliecloud/-/merge_requests/1902#note_2337159332
-   { 2, { "nvidia-cdi-hook",    "chmod" },           NULL },
-   { 3, { "nvidia-ctk", "hook", "chmod" },           NULL },
+   { 2, { "nvidia-cdi-hook",    "chmod" }, NULL },
+   { 3, { "nvidia-ctk", "hook", "chmod" }, NULL },
    // We bind in the host’s complete /dev, which should already contain any
    // needed symlinks.
    { 2, { "nvidia-cdi-hook",    "create-symlinks" }, NULL },
    { 3, { "nvidia-ctk", "hook", "create-symlinks" }, NULL },
-   // “CUDA Forward Compatibility”. See man page.
-   { 2, { "nvidia-cdi-hook",    "enable-cuda-compat" }, NULL },
-   { 3, { "nvidia-ctk", "hook", "enable-cuda-compat" }, NULL },
    // Apparently nVidia drivers when loaded sometimes *create device nodes* in
    // /dev and thus there is a CDI hook to disable that. See:
    // https://github.com/NVIDIA/nvidia-container-toolkit/pull/927
    { 2, { "nvidia-cdi-hook",    "disable-device-node-modification" }, NULL },
    { 3, { "nvidia-ctk", "hook", "disable-device-node-modification" }, NULL },
+   // “CUDA Forward Compatibility”. See man page.
+   { 2, { "nvidia-cdi-hook",    "enable-cuda-compat" }, NULL },
+   { 3, { "nvidia-ctk", "hook", "enable-cuda-compat" }, NULL },
+   // “Update driver settings”, whatever that means. Since we’re unprivileged
+   // I don’t think we can do that anyway.
+   { 2, { "nvidia-cdi-hook",    "update-application-profile" },  NULL },
+   { 3, { "nvidia-ctk", "hook", "update-application-profile" },  NULL },
+   // The guest ld cache is automatically updated with the parent directory of
+   // bind destinations for shared object libraries.
+   { 2, { "nvidia-cdi-hook",    "update-ldcache" },  NULL },
+   { 3, { "nvidia-ctk", "hook", "update-ldcache" },  NULL },
+   // end
    { }
 };
 
@@ -638,7 +649,7 @@ void cdiPC_hook(cJSON *tree, struct cdi_spec *spec)
    }
 
    if (!hook_known)
-      WARNING("CDI: ignoring unknown hook: %s", hook_str);
+      INFO("CDI: ignoring unknown hook: %s", hook_str);
 }
 
 void cdiPC_kind(cJSON *tree, struct cdi_spec *spec)
@@ -674,7 +685,7 @@ void cdiPC_mount(cJSON *tree, struct cdi_spec *spec)
       }
    }
    if (!bind_p) {
-      WARNING("CDI: ignoring non-bind mount: %s -> %s", ph, pg);
+      INFO("CDI: ignoring non-bind mount: %s -> %s", ph, pg);
       return;
    }
 
