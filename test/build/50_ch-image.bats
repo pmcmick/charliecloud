@@ -213,10 +213,29 @@ EOF
 }
 
 
+@test 'ch-image import root files alongside one directory' {
+    # A root-level file rules out an enclosing directory, even if all the
+    # directory entries happen to share a single first component.
+    fixtures=$(mktemp -d "${BATS_TMPDIR}/root-files.XXXXXX")
+    mkdir "${fixtures}/io"
+    printf 'synthetic uv\n' > "${fixtures}/uv"
+    printf 'synthetic uvx\n' > "${fixtures}/uvx"
+    tar -C "$fixtures" -czf "${fixtures}.tar.gz" uv uvx io
+
+    run ch-image import -v "${fixtures}.tar.gz" tmpimg
+    echo "$output"
+    [[ $status -eq 0 ]]
+    [[ $output = *'conversion to tarbomb not needed'* ]]
+    cmp "${fixtures}/uv" "${CH_IMAGE_STORAGE}/img/tmpimg/uv"
+    cmp "${fixtures}/uvx" "${CH_IMAGE_STORAGE}/img/tmpimg/uvx"
+    [[ -d ${CH_IMAGE_STORAGE}/img/tmpimg/io ]]
+    ch-image delete tmpimg
+}
+
+
 @test 'ch-image import' {
-    # Note: We don’t test importing a real image because (1) when this is run
-    # during the build phase there aren’t any unpacked images and (2) I can’t
-    # think of a way import could fail that would be real image-specific.
+    # Synthetic layouts cover import behavior without requiring registry
+    # downloads or unpacked runtime images during the build phase.
 
     ## Test image (not runnable)
     fixtures=${BATS_TMPDIR}/import

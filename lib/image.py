@@ -577,6 +577,7 @@ class Image:
    def validate_members(self, layers):
       ch.INFO("validating tarball members")
       top_dirs = set()
+      top_files = False
       ch.VERBOSE("pass 1: canonicalizing member paths")
       for (i, (lh, (fp, members))) in enumerate(layers.items(), start=1):
          abs_ct = 0
@@ -600,6 +601,8 @@ class Image:
             # Record top-level directory.
             if (len(m.name.parts) > 1 or m.isdir()):
                top_dirs.add(m.name.first)
+            elif (len(m.name.parts) == 1):
+               top_files = True
          if (abs_ct > 0):
             ch.WARNING("layer %d/%d: %s: fixed %d absolute member paths"
                     % (i, len(layers), lh[:7], abs_ct))
@@ -607,7 +610,7 @@ class Image:
       # Convert to tarbomb if (1) there is a single enclosing directory and
       # (2) that directory is not one of the standard directories, e.g. to
       # allow images containing just “/bin/fooprog”.
-      if (len(top_dirs) != 1 or not top_dirs.isdisjoint(STANDARD_DIRS)):
+      if (top_files or len(top_dirs) != 1 or not top_dirs.isdisjoint(STANDARD_DIRS)):
          ch.VERBOSE("pass 2: conversion to tarbomb not needed")
       else:
          ch.VERBOSE("pass 2: converting to tarbomb")
