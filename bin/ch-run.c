@@ -126,6 +126,10 @@ const struct argp_option options[] = {
 #endif
    { "color",         -20, "WHEN", OPTION_ARG_OPTIONAL,
                            "specify when to use colored logging" },
+#ifdef HAVE_LIBCAP
+   { "drop-caps",     -23, 0,      0,
+                           "drop all capabilities before executing the command" },
+#endif
    { "env-no-expand", -10, 0,      0, "don't expand $ in --set-env input"},
    { "feature",       -11, "FEAT", 0, "exit successfully if FEAT is enabled" },
 #ifdef HAVE_SQUASHFUSE
@@ -518,6 +522,11 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
    int i;
 
    switch (key) {
+#ifdef HAVE_LIBCAP
+   case -23: // --drop-caps
+      args->c.drop_caps = true;
+      break;
+#endif
    case -3: // --join-ct
       args->c.join = true;
       args->c.join_ct = parse_int(arg, false, "--join-ct");

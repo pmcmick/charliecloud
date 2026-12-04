@@ -12,6 +12,9 @@
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#ifdef HAVE_LIBCAP
+#include <sys/capability.h>
+#endif
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -825,6 +828,10 @@ noreturn run_user_command(struct container *c, char *argv[])
    cenv_set(c, "PWD", getcwd_ch());
 
    Zfe (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "can't set no_new_privs");
+#ifdef HAVE_LIBCAP
+   if (c->drop_caps)
+      Zfe (cap_set_mode(CAP_MODE_NOPRIV), "can't enter no-privilege mode");
+#endif
    if (verbose < LL_INFO)
    T_e (freopen("/dev/null", "w", stdout));
    if (verbose < LL_STDERR)

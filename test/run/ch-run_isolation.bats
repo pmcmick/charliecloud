@@ -1,5 +1,23 @@
 load ../common
 
+@test 'drop all capabilities before exec' {
+    scope full
+    run ch-run --help
+    [[ $output = *'--drop-caps'* ]] || skip 'libcap support not built'
+
+    # shellcheck disable=SC2016 # Dollar fields belong to awk, not the shell.
+    run ch-run --drop-caps "$ch_timg" -- awk '
+        /^Cap(Inh|Prm|Eff|Bnd|Amb):/ {
+            print $1, $2
+            if ($2 !~ /^0+$/) bad = 1
+            count++
+        }
+        END { exit (bad || count != 5) }
+    ' /proc/self/status
+    echo "$output"
+    [[ $status -eq 0 ]]
+}
+
 @test 'mountns id differs' {
     scope full
     host_ns=$(stat -Lc '%i' /proc/self/ns/mnt)

@@ -160,6 +160,12 @@ Options:
     not specified, the default is :code:`/var/tmp/$USER.ch/mnt`, which will be
     created if needed.
 
+  :code:`--drop-caps`
+    Drop all capability sets, including the bounding set, immediately before
+    executing the container command. Namespace and mount setup retain the
+    capabilities they need. Requires libcap headers and library at build time.
+    This opt-in option adds no network or filesystem isolation of its own.
+
   :code:`--no-passwd`
     Use the image’s :code:`/etc/passwd` and :code:`/etc/group` files. (By
     default, temporary files are created according to the UID and GID maps for

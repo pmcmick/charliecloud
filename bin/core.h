@@ -51,6 +51,7 @@ struct container {
    uid_t container_uid;  // UID to use in container
    char **environ;       // container environment
    bool env_expand;      // expand variables in --set-env
+   bool drop_caps;       // drop capabilities immediately before workload exec
    bool fuse_threaded;   // use multi-threaded FUSE
    struct hook *hooks_all;    // after pivot_root(2) all join members
    struct hook *hooks_guest;  // after pivot_root(2)

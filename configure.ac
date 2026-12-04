@@ -185,6 +185,9 @@ AC_DEFUN([CH_FLAG_ADD], [
 
 ### Options ##################################################################
 
+# Optional libcap support for dropping capabilities after namespace setup.
+AC_CHECK_HEADER([sys/capability.h], [AC_CHECK_LIB([cap], [cap_set_mode])])
+
 # Note: Variables must match option, e.g. --disable-foo-bar => enable_foo_bar.
 # Note: --with-sphinx-build provided by AX_WITH_PROG() below.
 
