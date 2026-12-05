@@ -26,6 +26,10 @@ format’s own tools for that case.
 formats as well. The main purpose of this tool is to make images in those
 other formats available to :code:`ch-run`.
 
+Local directory and archive conversions, help, and version output do not
+query Docker. Docker availability and permissions are detected only when a
+Docker operation is requested.
+
 For best performance, :code:`ch-convert` should be invoked only once,
 producing the final format actually needed.
 

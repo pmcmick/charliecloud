@@ -40,6 +40,7 @@ run/ch-run_isolation.bats \
 run/ch-run_join.bats \
 run/ch-run_misc.bats \
 run/ch-run_uidgid.bats \
+run/shell-base.bats \
 run_first.bats \
 sotest/files_inferrable.txt \
 sotest/libsotest.c \
