@@ -18,6 +18,7 @@ Overview
    :numbered:
    :hidden:
 
+   corral
    install
    tutorial
    ch-checkns

@@ -35,6 +35,7 @@ ch-run-oci.rst \
 ch-test.rst \
 code-of-conduct.rst \
 conf.py \
+corral.rst \
 dev.rst \
 faq.rst \
 favicon.ico \
@@ -77,6 +78,7 @@ html/ch-run.html \
 html/ch-run-oci.html \
 html/ch-test.html \
 html/command-usage.html \
+html/corral.html \
 html/dev.html \
 html/faq.html \
 html/index.html \

@@ -1,3 +1,17 @@
+Corral integration fork
+-----------------------
+
+This is the personal ``pmcmick/charliecloud`` fork used by Corral's experimental
+OpenShell execution backend. ``doc/corral.rst`` explains its goals,
+architecture, process and security boundaries, data recovery model, native
+patches, and qualification status. The guide records verification
+for the pinned runtime separately from the remaining qualification limits.
+
+These integration details are maintained here. Track Corral integration work
+in https://github.com/pmcmick/corral/issues; upstream submission is a separate
+maintainer decision.
+
+
 What is Charliecloud?
 ---------------------
 
