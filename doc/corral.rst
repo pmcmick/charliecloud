@@ -205,6 +205,92 @@ belong to Corral's lifecycle/launch code, not to Charliecloud. The Docker-probe
 fix itself is in this fork; Corral pins it and removes the test exception
 rather than maintaining a second implementation.
 
+Software-prefix upgrade and rollback drill
+==========================================
+
+The next maintained case is ``integration.test_charliecloud_upgrade`` in
+Corral. It uses a disposable Linux/KVM guest, two separately installed
+software prefixes and one synthetic workspace. The baseline is Corral
+``903950fa7808fd5f987ee79841c3e196fa65dac9`` with CC ``558ddbcd``; the candidate
+uses the current checkout and its pinned CC ``7ac3689a``. Both use OpenShell
+0.1.11, the same prepared image and the same persistent state. This is a
+software-prefix compatibility drill, not a database schema downgrade claim.
+The case passed on 2026-12-05; measured results are recorded below.
+
+Each transition backs up the Ready workspace, explicitly stops it, waits for
+Stopped, then shuts down the private stack. With the stack down, the fixture
+copies its synthetic persistent state for emergency recovery and changes
+only ``ch_run`` and ``supervisor`` in the driver TOML. The selected prefix's
+``setup`` starts infrastructure with the original gateway name, image,
+state/socket directories and port. It retains existing credentials and target
+registration. Conflicting setup settings are still refused; there is no new
+overwrite or upgrade command.
+
+The case checks stopped workload processes before explicit start, unchanged
+workspace UUID and credential hashes, retained stack/manager identifiers,
+and that the startup receipt selects the candidate Python and gateway paths.
+Data checks and filesystem/network denials run after each switch. A result
+written under the newer prefix must remain intact after returning to the old
+prefix. Rollback switches software; it must not restore an earlier copy of
+the database or discard those newer results. The final application checkpoint
+advances to 8 and is backed up before workspace deletion.
+
+Keep each installation in its original prefix: its interpreter paths and
+script shebangs are not relocatable. The older prefix remains available for
+rollback. The test imports its shared image with the new converter so the
+older helper's eager Docker probes are not needed; every engine/systemd
+attempt remains refused and fails the final assertion.
+
+After explicit approval for the private builds, gateway/database and workload,
+run on a Linux x86-64 test host with KVM::
+
+  CORRAL_CHARLIECLOUD_UPGRADE_LIVE=1 \
+  CORRAL_CHARLIECLOUD_IMAGE_BUNDLE=/absolute/path/prepared-image-bundle \
+  CORRAL_CHARLIECLOUD_BUNDLE=/absolute/path/synthetic-data-bundle \
+  uv run --frozen python -m unittest -v integration.test_charliecloud_upgrade
+
+The guest uses 1 vCPU, 2 GiB RAM and a 24 GiB sparse disk. No workload image
+build, host service, installed gateway, real credential or model call is
+involved. Neither the guest nor the execution host is rebooted during the
+prefix transitions. Artifacts and the guest disk are retained on failure.
+Emergency state copies contain synthetic gateway keys and remain private in
+the guest; only public installation receipts and synthetic recovery evidence
+are exported. Compatibility across other OpenShell/schema versions, changed
+images, relocated installations and concurrent writers requires separate work.
+
+Measured prefix-switch result
+-----------------------------
+
+The full Corral gate passed 2,257 tests at 98.43% coverage, including the new
+configuration-preservation and failed-shutdown regressions. Both strict type
+checkers, formatting, lint and shell checks passed. The live drill then built
+fresh prefixes from Corral ``903950fa7808fd5f987ee79841c3e196fa65dac9``
+and ``2e8a6366138ee5776689f01f2a74e6d0439971ee``, each without a product
+source patch. Their installation receipts record CC ``558ddbcd`` and
+``7ac3689a`` respectively, both with OpenShell 0.1.11.
+
+The same workspace UUID, ``bb4d4d9b-3f9d-42de-92b7-a721a0e5bdb7``, and gateway
+credential hashes survived old-to-new and new-to-old transitions. Retained
+stack and manager identifiers matched. Workload processes stayed stopped
+until explicit start, while startup receipts selected each prefix's own
+Python and gateway. Portable data and filesystem/network policy checks
+passed after both switches. Results written under the new prefix survived
+rollback, and the final checkpoint advanced to 8. File backups retain that
+result and checkpoints 7 and 8. No database snapshot was restored to make
+rollback pass; the same current state was used throughout.
+
+The Linux boot ID remained ``255720db-1be8-46af-846a-9beb23aa89f8``, and
+``blocked_engine_probes`` was empty. The workspace was backed up and deleted,
+then the private stack and owned QEMU process were stopped. Evidence remains
+under ``/tmp/cc-reboot-live-2cuqewqs``: ``qualification.json`` records source
+revisions and patch digests; ``results.tar.gz`` contains both public install
+receipts, the upgrade result, captures, logs and file backups; the guest disk
+retains the private emergency state copies. These are temporary local test
+artifacts, not a production backup. The existing lifecycle/configuration
+workflow handled the drill; no production upgrade command or bug fix was
+needed. Database-schema changes and software/image combinations beyond these
+pins remain unqualified.
+
 Evidence and remaining work
 ===========================
 
